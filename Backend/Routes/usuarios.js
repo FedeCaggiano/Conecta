@@ -2,6 +2,7 @@ import {Router} from 'express';
 import {getUsuarios , UsuarioLogeandose, UsuarioValidado, RegistroUsuario, InsertoImagenPerfil, AsignoEspecializacion, InsertoImagenPortada, AgregoProyecto, CerrarSesion, EditoPerfil, EliminoEspecializacion, HabilitoReseña, AgregoReseña, getEspecialistasElegidos} from '../Controllers/usuarios.js'
 
 import multer from 'multer';
+import { limitarIntentos, requiereLogin } from '../Middlewares/seguridad.js';
 
 /*multerStorage es donde se van a almacenar los archivos y tiene varios parametros:
 -destination es la carpeta en la que vamos a guardar (uploads en este caso)
@@ -59,9 +60,11 @@ const subirImagen = (campo) => (req, res, next) =>
 const router = Router();
 
 router.get('/usuarios' , getUsuarios);
-router.post('/usuario' , UsuarioLogeandose);
+//Maximo 10 intentos de login cada 15 minutos por IP (frena que alguien pruebe contraseñas una tras otra)
+router.post('/usuario' , limitarIntentos({ max: 10, mensaje: 'Demasiados intentos de inicio de sesión. Probá de nuevo en 15 minutos.' }), UsuarioLogeandose);
 router.post('/usuariovalidado' , UsuarioValidado);
-router.post('/registrousuario' , RegistroUsuario);
+//Maximo 10 registros por hora por IP (frena la creacion masiva de cuentas falsas)
+router.post('/registrousuario' , limitarIntentos({ ventanaMs: 60 * 60 * 1000, max: 10, mensaje: 'Demasiados registros desde esta conexión. Probá más tarde.' }), RegistroUsuario);
 router.post('/asignoespecializacion' , AsignoEspecializacion);
 router.post('/eliminoespecializacion' , EliminoEspecializacion)
 router.post('/cerrarsesion', CerrarSesion);
@@ -71,8 +74,8 @@ router.post('/agregoresenia', AgregoReseña);
 router.post('/especialistaselegidos', getEspecialistasElegidos);
 
 //Subida de archivo
-router.post('/insertoimagenperfil', subirImagen("usuarioFoto"), InsertoImagenPerfil);
-router.post('/insertoimagenportada', subirImagen("usuarioFoto"), InsertoImagenPortada);
-router.post('/agregoproyecto', subirImagen("imagen"), AgregoProyecto);
+router.post('/insertoimagenperfil', requiereLogin, subirImagen("usuarioFoto"), InsertoImagenPerfil);
+router.post('/insertoimagenportada', requiereLogin, subirImagen("usuarioFoto"), InsertoImagenPortada);
+router.post('/agregoproyecto', requiereLogin, subirImagen("imagen"), AgregoProyecto);
 
 export default router;

@@ -3,4 +3,54 @@ listado de posibles mejoras para la presentacion final
     agregado de bot con inteligencia artificial que ayude al usuario en su busqueda
     seguridad contra fuerza bruta 
 
-    
+    Pegados los archivos del zip:
+        Archivos nuevos
+
+.gitignore
+
+Hace que git ignore node_modules, .env y las fotos que suben los usuarios, salvo las tres imágenes por defecto.
+Porqué: node_modules se regenera con npm install y no se versiona. Las fotos de personas reales no deben estar en un repo público. Un .env guarda secretos.
+
+.env.example
+
+Es una plantilla de las variables de entorno: SESSION_SECRET y los datos de la base.
+Porqué: documenta qué hay que configurar sin subir valores reales.
+Ojo: las variables de la base ahí son solo informativas. configuracion.js todavía no las lee, y la app tampoco carga el .env sola.
+
+Backend/Utils/seguridad.js
+
+hashearPassword y verificarPassword usan scrypt, que viene incluido en Node. Cada contraseña tiene su propio salt aleatorio.
+generarToken crea el token de sesión con crypto.randomBytes.
+Porqué: MD5 es rápido y no tiene salt, así que se puede romper con tablas precalculadas. scrypt es lento a propósito y cada hash es distinto.
+Archivos que reemplazan a los tuyos
+
+Backend/Controllers/usuarios.js
+
+Login: busca el usuario solo por email y compara la contraseña con verificarPassword. Los usuarios viejos con MD5 entran igual, y su hash se actualiza solo en ese momento.
+Registro: guarda la contraseña con scrypt.
+Tokens: pasan de md5 de un número entre 0 y 200.000, que se adivina fácil, a 64 caracteres aleatorios.
+CrearToken: corregí un bug, porque devolvía la función en vez de llamarla.
+GET /usuarios: devolvía el hash y el token de todos, y ahora los excluye.
+Login: ya no manda el hash de la contraseña al navegador.
+Twilio: saqué un import que no se usaba.
+
+Backend/Routes/usuarios.js
+
+Las subidas aceptan solo JPG, PNG, WEBP o GIF, con un máximo de 2 MB.
+Limpia el nombre del archivo y responde errores en JSON.
+Porqué: sin límites, alguien puede llenar el disco o subir archivos que no son imágenes.
+
+app.js
+
+El secreto de sesión sale de SESSION_SECRET.
+En desarrollo usa un valor de prueba, y en producción exige definirla.
+Porqué: un secreto escrito en el código queda expuesto en un repo público, y con él se pueden falsificar sesiones.
+Lo que el zip no arregla
+
+Estos puntos los encontré después, y no están en el zip:
+
+La búsqueda de profesionales sigue vulnerable a inyección SQL. Antes te dije que tus consultas usaban parámetros y estaban a salvo, y eso no era del todo cierto. Esa búsqueda arma parte del SQL con texto que viene del navegador.
+Las tarjetas de profesionales se arman sin escapar los textos. Eso permite XSS.
+AsignoEspecializacion toma el id_usuario del navegador.
+El panel de admin se decide con id <= 5.
+La descripción de las reseñas se guarda en una columna numérica.

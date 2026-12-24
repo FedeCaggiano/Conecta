@@ -1,5 +1,6 @@
 import {connection} from '../Database/connection.js';
 import { hashearPassword, verificarPassword, generarToken } from '../Utils/seguridad.js';
+import { entero, listaEnteros, texto, emailValido, passwordValida, PASSWORD_MINIMO } from '../Utils/validar.js';
 import moment from 'moment';
 
 export const getUsuarios = async (req, res) =>
@@ -267,8 +268,14 @@ export const UsuarioLogeado = (id, token) =>
     //Creo promesa para comprobar que el usuario este logeado
     return new Promise (function(resolve)
     {
+        //Una sesion sin token nunca es valida (evita comparar el token de la base con 0 o NULL)
+        if (!id || !token || typeof token !== 'string')
+        {
+            resolve(false);
+            return;
+        }
+
         //Compruebo el id y token del session de express con la base de datos
-        var res;
         connection.query(
             'SELECT * FROM usuarios WHERE id = ? AND token = ?',
             [id, token],
@@ -276,52 +283,31 @@ export const UsuarioLogeado = (id, token) =>
             {
                 if (err) 
                 {
+                    //Antes aca se usaba una variable "res" que no existe en esta funcion y el servidor se caia
                     console.error(err);
-                    res.status(500).json({ error: 'Error al obtener los datos' });
+                    resolve(false);
                 } else 
                 {
-                    if(results[0] === undefined)
-                    {
-                        resolve(false);
-                    } else  //Si encuentro un usuario con el mismo token que el de la session de express
-                    {
-                        resolve(results[0]);
-                    }
+                    resolve(results[0] === undefined ? false : results[0]);
                 }
             }
         );
     });
 }
 
-export const AdminLogeado = (id, token) =>
+export const AdminLogeado = async (id, token) =>
 {
-    //Creo promesa para comprobar que el usuario este logeado
-    return new Promise (function(resolve)
+    //Primero tiene que ser un usuario con sesion valida
+    const usuario = await UsuarioLogeado(id, token);
+
+    /*Es administrador solo si la base lo dice (columna es_admin).
+    Antes se decidia con "id <= 5" en el codigo, y quedaba abierto a cualquier cuenta con id bajo.
+    Si la columna no existe todavia, es_admin es undefined y nadie es admin (falla "cerrado").*/
+    if (!usuario || usuario.es_admin != 1)
     {
-        //Compruebo el id y token del session de express con la base de datos
-        var res;
-        connection.query(
-            'SELECT * FROM usuarios WHERE id = ? AND token = ?',
-            [id, token],
-            function (err, results) 
-            {
-                if (err) 
-                {
-                    console.error(err);
-                    res.status(500).json({ error: 'Error al obtener los datos' });
-                } else 
-                {
-                    if(results[0] === undefined || results[0].id > 5)
-                    {
-                        resolve(false);
-                    } else  //Si encuentro un usuario con el mismo token que el de la session de express y es menor del id 5 (es admin)
-                    {
-                        resolve(results[0]);
-                    }
-                }
-            }
-        );
-    });
+        return false;
+    }
+    return usuario;
 }
 
 export const CerrarSesion = async (req, res) => 
@@ -336,64 +322,34 @@ export const CerrarSesion = async (req, res) =>
 export const RegistroUsuario = async (req, res) => 
 {
     //Obtengo los datos ingresados por el usuario
-    let {nombre, apellido, contacto, email, password, especialista, direccion, descripcion} = req.body;
+    let {nombre, apellido, contacto, email, password, direccion, descripcion} = req.body;
     const perfil_sin_foto = '/Frontend/uploads/usuario-sin-foto.png';
     const portada_sin_foto = '/Frontend/uploads/portada-sin-foto.png';
 
-    //Si el espacio de email estaba vacio
-    if(email == "")
-    {
-        res.json({
-            "error": 1,
-            "mensaje": "El email esta vacio",
-        });
-        return false;
-    };
-    //Si el espacio de contraseña estaba vacio
-    if(password == "")
-    {
-        res.json({
-            "error": 1,
-            "mensaje": "La contraseña esta vacia",
-        });
-        return false;
-    };
-    //Si el espacio de nombre estaba vacio
-    if(nombre == "")
-    {
-        res.json({
-            "error": 1,
-            "mensaje": "El nombre esta vacio",
-        });
-        return false;
-    };
-    //Si el espacio de apellido estaba vacio
-    if(apellido == "")
-    {
-        res.json({
-            "error": 1,
-            "mensaje": "El apellido esta vacio",
-        });
-        return false;
-    };
-    //Si el espacio de contacto estaba vacio
-    if(contacto == "" && especialista != 0)
-    {
-        res.json({
-            "error": 1,
-            "mensaje": "El contacto esta vacio",
-        });
-        return false;
-    };
-    //Si el espacio de direccion estaba vacio habiendo marcado que quiere ser especialista
-    if(direccion == "" && especialista != 0)
-    {
-        res.json({
-            "error": 1,
-            "mensaje": "El direccion esta vacio",
-        });
-        return false;
-    };
+    //Solo se aceptan 0 o 1 (si mandan otra cosa, es cliente comun)
+    const especialista = String(req.body.especialista) === '1' ? 1 : 0;
+
+    //Valido en el servidor todo lo que llega del navegador: los controles de la pantalla se pueden saltear
+    nombre = texto(nombre, { min: 1, max: 100 });
+    apellido = texto(apellido, { min: 1, max: 255 });
+    email = texto(email, { min: 1, max: 255 });
+    contacto = texto(contacto ?? '', { max: 100 });
+    direccion = texto(direccion ?? '', { max: 255 });
+    descripcion = texto(descripcion ?? '', { max: 2000 });
+
+    const error = (mensaje) => res.json({ "error": 1, "mensaje": mensaje });
+
+    if (email === null) return error("El email esta vacio");
+    if (!emailValido(email)) return error("El email no tiene un formato válido");
+    if (!passwordValida(password)) return error(`La contraseña debe tener al menos ${PASSWORD_MINIMO} caracteres`);
+    if (nombre === null) return error("El nombre esta vacio o es demasiado largo");
+    if (apellido === null) return error("El apellido esta vacio o es demasiado largo");
+    if (contacto === null) return error("El contacto es demasiado largo");
+    if (direccion === null) return error("La direccion es demasiado larga");
+    if (descripcion === null) return error("La descripcion es demasiado larga (maximo 2000 caracteres)");
+    //Si quiere ser especialista, el contacto y la direccion son obligatorios
+    if (especialista === 1 && contacto === "") return error("El contacto esta vacio");
+    if (especialista === 1 && direccion === "") return error("El direccion esta vacio");
 
     //Llamo a una funcion que verifica que el email no este registrado en mi base de datos
     const EmailValidado = ComprueboEmailExistente(email);
@@ -448,38 +404,39 @@ export const RegistroUsuario = async (req, res) =>
 
 export const AsignoEspecializacion = async (req, res) =>
 {
-    let {id_usuario, id_especializacion} = req.body;
-
-    if (id_usuario == undefined)
+    try
     {
-        id_usuario = (req.session.idUsuario || 0);
+        /*El usuario sale SIEMPRE de la sesion del servidor.
+        Antes se aceptaba un "id_usuario" enviado por el navegador, y cualquiera podia agregarle
+        especializaciones a otra cuenta con solo cambiar ese numero.*/
+        const usuario = await UsuarioLogeado(req.session.idUsuario || 0, req.session.token || 0);
+        if (!usuario)
+        {
+            return res.status(401).json({ "error": 1, "mensaje": "Debes iniciar sesión para hacer esto" });
+        }
+
+        //El navegador manda ids separados por coma ("1,4,7"): me quedo solo con numeros
+        const ids = listaEnteros(req.body.id_especializacion);
+        if (ids.length === 0)
+        {
+            return res.json({ "error": 1, "mensaje": "No se selecciono especializacion" });
+        }
+
+        //Inserto solo las que existen en la tabla de especializaciones y las que el usuario todavia no tenia
+        await connection.promise().query(
+            `INSERT INTO especializacion_usuario (id_usuario, id_especializacion)
+             SELECT ?, E.id FROM especializaciones E
+             WHERE E.id IN (?)
+               AND NOT EXISTS (SELECT 1 FROM especializacion_usuario X WHERE X.id_usuario = ? AND X.id_especializacion = E.id)`,
+            [usuario.id, ids, usuario.id]
+        );
+
+        res.json({ "error": 0 });
+    } catch (error)
+    {
+        console.error(error);
+        res.status(500).json({ "error": 1, "mensaje": "No se pudieron guardar las especializaciones" });
     }
-
-    //Si el espacio de especializacion estaba vacio
-    if(id_especializacion == "")
-    {
-        res.json({
-            "error": 1,
-            "mensaje": "No se selecciono especializacion",
-        });
-        return false;
-    };
-
-    //Si el espacio no esta vacio inserto la especialidad junto al id del usuario
-
-    //Si el usuario carga mas de un trabajo, separo las distintas id y hago una consulta agregando cada trabajo seleccionado
-    var especializaciones = id_especializacion.split(",");
-    especializaciones.forEach(function(e){
-        connection.query(
-            'INSERT INTO especializacion_usuario (id_usuario, id_especializacion) VALUES (?,?)',
-            [id_usuario, e],
-        )
-    });
-
-    res.json({
-        "error": 0,
-    });
-
 }
 
 export const EliminoEspecializacion = async (req, res) =>
@@ -621,60 +578,46 @@ export const EditoPerfil = async (req, res) =>
 {
     const id_usuario = (req.session.idUsuario || 0);
 
-    //Obtengo los datos ingresados por el usuario
-    let {nombre, apellido, contacto, direccion, descripcion, especialista} = req.body;
+    //Solo un usuario con sesion valida puede editar su perfil
+    const logeado = await UsuarioLogeado(id_usuario, req.session.token || 0);
+    if (!logeado)
+    {
+        return res.status(401).json({ "error": 1, "mensaje": "Debes iniciar sesión para hacer esto" });
+    }
 
-    //Si el espacio de nombre estaba vacio
-    if(nombre == "")
-    {
-        res.json({
-            "error": 1,
-            "mensaje": "El nombre esta vacio",
-        });
-        return false;
-    };
-    //Si el espacio de apellido estaba vacio
-    if(apellido == "")
-    {
-        res.json({
-            "error": 1,
-            "mensaje": "El apellido esta vacio",
-        });
-        return false;
-    };
-    if (especialista == 0)
+    //Obtengo y valido los datos ingresados por el usuario
+    let {nombre, apellido, contacto, direccion, descripcion} = req.body;
+    const especialista = String(req.body.especialista) === '1' ? 1 : 0;
+
+    nombre = texto(nombre, { min: 1, max: 100 });
+    apellido = texto(apellido, { min: 1, max: 255 });
+    contacto = texto(contacto ?? '', { max: 100 });
+    direccion = texto(direccion ?? '', { max: 255 });
+    descripcion = texto(descripcion ?? '', { max: 2000 });
+
+    const error = (mensaje) => res.json({ "error": 1, "mensaje": mensaje });
+
+    if (nombre === null) return error("El nombre esta vacio o es demasiado largo");
+    if (apellido === null) return error("El apellido esta vacio o es demasiado largo");
+    if (contacto === null) return error("El contacto es demasiado largo");
+    if (direccion === null) return error("La direccion es demasiado larga");
+    if (descripcion === null) return error("La descripcion es demasiado larga (maximo 2000 caracteres)");
+    //Si el espacio de contacto o direccion estaba vacio habiendo marcado que quiere ser especialista
+    if (contacto === "" && especialista === 1) return error("El contacto esta vacio");
+    if (direccion === "" && especialista === 1) return error("La direccion esta vacio");
+
+    //Si deja de ser especialista, se borran sus especializaciones
+    if (especialista === 0)
     {
         connection.query(
             'DELETE FROM especializacion_usuario WHERE id_usuario = ?',
             [id_usuario],
-            function(err, result)
+            function(err)
             {
-                if (err) 
-                {
-                    console.error(err);
-                    res.status(500).json({ error: 'Error al obtener los datos' });
-                }
+                if (err) console.error(err);
             }
         )
     }
-    //Si el espacio de contacto estaba vacio
-    if(contacto == "" && especialista == 1)
-    {
-        res.json({
-            "error": 1,
-            "mensaje": "El contacto esta vacio",
-        });
-        return false;
-    };
-    //Si el espacio de direccion estaba vacio habiendo marcado que quiere ser especialista
-    if(direccion == "" && especialista == 1)
-    {
-        res.json({
-            "error": 1,
-            "mensaje": "La direccion esta vacio",
-        });
-        return false;
-    };
 
     //Creo la consulta para cambiar los datos del usuario
     connection.query(
@@ -749,155 +692,179 @@ export const viewsTodosLosUsuarios = (pagina, categoria) =>
     });
 }
 
-export const getEspecialistasElegidos = (req, res) =>
+export const getEspecialistasElegidos = async (req, res) =>
 {
-    const {ids_especializaciones, pag} = req.body;
+    try
+    {
+        const db = connection.promise();
 
-    var idUsuario = (req.session.idUsuario || 0);
-    var tokenUsuario = (req.session.token || 0);
+        /*Antes, "ids_especializaciones" (texto que manda el navegador) se pegaba tal cual dentro del SQL:
+        eso es una INYECCION SQL. Ahora me quedo solo con los numeros y los paso como parametro (?).*/
+        const ids = listaEnteros(req.body.ids_especializaciones);
+        const pagina = entero(req.body.pag, { min: 0, max: 100000 }) ?? 0;
 
-    var offset = pag * 10;
-    //Query para obtener todos los usuarios especialistas ordenados por promocion
-    var sql = "SELECT U.* ";
-    sql += "FROM usuarios U ";
-    sql += "WHERE U.especialista = 1 ";
-    if (ids_especializaciones != "()") sql += "AND EXISTS(SELECT EU.* FROM especializacion_usuario EU WHERE EU.id_especializacion IN "+ids_especializaciones+" AND EU.id_usuario = U.id) ";
-    sql += "ORDER BY U.destacado DESC ";
-    sql += "LIMIT 10 OFFSET ?";
-    console.log("SQL")
-    console.log(sql)
-    console.log("OFFSET")
-    console.log(offset)
-    connection.query(
-        sql,
-        [offset],
-        function (err, resultados) {
-            //Creo array para almacenar los usuarios coincidentes
-            var usuarios = new Array();
-            //Creo un array para almacenar las Promises que rellenaran una variable de "usuarios"
-            var misPromesas = new Array();
+        //Pido solo las columnas necesarias. Antes era "SELECT U.*" y se enviaba al navegador la contraseña y el token de cada usuario.
+        let sql = `SELECT U.id, U.nombre, U.apellido, U.contacto, U.descripcion, U.destacado, U.direccion, U.path
+                   FROM usuarios U WHERE U.especialista = 1`;
+        const params = [];
 
-            //Recorro el array usuarios 
-            resultados.forEach(function(usuario){
-                //Le agrego los valores obtenidos del query
-                usuarios[usuario.id] = usuario;
-                //Creo una variable que obtenga todos los resultados de especializacion que coincidan con cada usuario
-                var especializaciones = getEspecializacionesUsuario(usuario.id);
-                //Añado cada resultado de promesa a misPromesas
-                misPromesas.push(especializaciones);
-            });
+        if (ids.length > 0)
+        {
+            sql += ' AND EXISTS (SELECT 1 FROM especializacion_usuario EU WHERE EU.id_especializacion IN (?) AND EU.id_usuario = U.id)';
+            params.push(ids);
+        }
 
-            //Luego que terminen todas las promesas de misPromesas recorro usuarios para añadirle la nueva variable
-            Promise.all(misPromesas)
-                .then((especializaciones) => {
-                    especializaciones.forEach(function(especializacion){
-                        usuarios[especializacion[0].id_usuario].especializaciones = especializacion;
-                    });
+        //"U.id" desempata: sin eso, los usuarios con el mismo "destacado" podian repetirse o saltearse entre paginas
+        sql += ' ORDER BY U.destacado DESC, U.id ASC LIMIT 10 OFFSET ?';
+        params.push(pagina * 10);
 
-                    var nuevosUsuarios = new Array();
+        const [usuarios] = await db.query(sql, params);
 
-                    for (var i = 0; i < usuarios.length; i++) {
-                        if (usuarios[i] !== undefined) {
-                            nuevosUsuarios.push(usuarios[i]);
-                        }
-                    }
+        //Una sola consulta trae las especializaciones de todos los usuarios de la pagina
+        const porUsuario = new Map();
+        if (usuarios.length > 0)
+        {
+            const [esp] = await db.query(
+                `SELECT EU.id_usuario, EU.id_especializacion, E.especializacion AS nombre
+                 FROM especializacion_usuario EU
+                 LEFT JOIN especializaciones E ON E.id = EU.id_especializacion
+                 WHERE EU.id_usuario IN (?)`,
+                [usuarios.map((u) => u.id)]
+            );
+            for (const e of esp)
+            {
+                if (!porUsuario.has(e.id_usuario)) porUsuario.set(e.id_usuario, []);
+                porUsuario.get(e.id_usuario).push({ ...e, nombre: e.nombre || '' });
+            }
+        }
 
-                    nuevosUsuarios.sort((a,b) => (a.destacado < b.destacado) ? 1 : ((b.destacado < a.destacado) ? -1 : 0))
+        const logeado = !!(await UsuarioLogeado(req.session.idUsuario || 0, req.session.token || 0));
 
-                    console.log(nuevosUsuarios);
-
-                    let estalogeado = UsuarioLogeado(idUsuario, tokenUsuario);
-                    estalogeado.then(function(loged){
-                        res.json({
-                            "logeado": loged,
-                            "usuarios": nuevosUsuarios,
-                            "error": 0,
-                        });
-                    })
-
-                })
-                //Si ocurre algun error
-                .catch((error) => {
-                    console.error(error);
-                });
-        }
-    );
+        res.json({
+            "logeado": logeado,
+            "usuarios": usuarios.map((u) => ({
+                ...u,
+                //El telefono solo se envia a quien inicio sesion (antes viajaba a todos y solo se ocultaba en pantalla)
+                contacto: logeado ? u.contacto : null,
+                especializaciones: porUsuario.get(u.id) || [],
+            })),
+            "error": 0,
+        });
+    } catch (error)
+    {
+        console.error(error);
+        res.status(500).json({ "error": 1, "mensaje": "No se pudo realizar la búsqueda" });
+    }
 }
 
 export const HabilitoReseña = async (req, res) => 
 {
-    const id_usuario = (req.session.idUsuario || 0);
-    
-    const {id_perfil} = req.body;
-
-    if(id_usuario != id_perfil)
+    try
     {
-        connection.query(
-            'SELECT * FROM reseña_habilitada WHERE id_reseñador = ? AND id_reseñado = ?',
-            [id_usuario, id_perfil],
-            function(err, results)
+        const db = connection.promise();
+
+        //Solo un usuario con sesion valida puede habilitar una reseña (antes se aceptaba cualquier visitante)
+        const usuario = await UsuarioLogeado(req.session.idUsuario || 0, req.session.token || 0);
+        if (!usuario)
+        {
+            return res.status(401).json({ "error": 1, "mensaje": "Debes iniciar sesión para contactar al profesional" });
+        }
+
+        const id_perfil = entero(req.body.id_perfil, { min: 1 });
+        if (id_perfil === null)
+        {
+            return res.status(400).json({ "error": 1, "mensaje": "Perfil inválido" });
+        }
+
+        //Contactarse a uno mismo no habilita nada, pero tampoco es un error
+        if (id_perfil !== usuario.id)
+        {
+            const [existe] = await db.query('SELECT id FROM usuarios WHERE id = ? AND especialista = 1', [id_perfil]);
+            if (existe.length === 0)
             {
-                if (results[0] === undefined)
-                {
-                    connection.query(
-                        'INSERT reseña_habilitada (id_reseñador, id_reseñado) VALUES (?,?)',
-                        [id_usuario, id_perfil],
-                        function (err, a) {
-                            if (err) 
-                            {
-                                console.error(err);
-                                res.status(500).json({ error: 'Error al cargar los datos' });
-                            } else 
-                            {
-                                res.json({
-                                    "error": 0,
-                                });
-                            }
-                        }
-                    );
-                } else
-                {
-                    res.json({
-                        "error": 0,
-                    }); 
-                }
+                return res.status(404).json({ "error": 1, "mensaje": "No encontramos a ese profesional" });
             }
-        )
-    } else
-    {
-        res.json({
-            "error": 0,
-        }); 
-    }
 
+            const [ya] = await db.query(
+                'SELECT 1 FROM reseña_habilitada WHERE id_reseñador = ? AND id_reseñado = ?',
+                [usuario.id, id_perfil]
+            );
+            if (ya.length === 0)
+            {
+                await db.query('INSERT reseña_habilitada (id_reseñador, id_reseñado) VALUES (?,?)', [usuario.id, id_perfil]);
+            }
+        }
+
+        res.json({ "error": 0 });
+    } catch (error)
+    {
+        console.error(error);
+        res.status(500).json({ "error": 1, "mensaje": "Error al cargar los datos" });
+    }
 };
 
 export const AgregoReseña = async (req, res) => 
 {
-    const id_usuario = (req.session.idUsuario || 0);
-    
-    const {id_perfil, descripcion, puntuacion} = req.body;
+    try
+    {
+        const db = connection.promise();
 
-    const fechaHoy = new Date();
-    const fechaFormateada = fechaHoy.toISOString().split('T')[0]; // Formatear la fecha a 'AAAA-MM-DD'
-    
-    connection.query(
-        'INSERT reseñas (id_reseñador, id_reseñado, fecha, puntuacion, descripcion) VALUES (?,?,?,?,?)',
-        [id_usuario, id_perfil, fechaFormateada, puntuacion, descripcion],
-        function(err, results)
+        //Antes cualquiera (incluso sin sesion) podia publicar reseñas: el control de "habilitada" estaba solo en la pantalla
+        const usuario = await UsuarioLogeado(req.session.idUsuario || 0, req.session.token || 0);
+        if (!usuario)
         {
-            if (err) 
-            {
-                console.error(err);
-                res.status(500).json({ error: 'Error al cargar los datos' });
-            } else 
-            {
-                res.json({
-                    "error": 0,
-                });
-            }
+            return res.status(401).json({ "error": 1, "mensaje": "Debes iniciar sesión para dejar una reseña" });
         }
-    )
+
+        const id_perfil = entero(req.body.id_perfil, { min: 1 });
+        const puntuacion = entero(req.body.puntuacion, { min: 1, max: 5 });
+        const descripcion = texto(req.body.descripcion ?? '', { max: 1000 });
+
+        if (id_perfil === null || puntuacion === null)
+        {
+            return res.status(400).json({ "error": 1, "mensaje": "La puntuación debe ser un número del 1 al 5" });
+        }
+        if (descripcion === null)
+        {
+            return res.status(400).json({ "error": 1, "mensaje": "La reseña es demasiado larga (máximo 1000 caracteres)" });
+        }
+        if (id_perfil === usuario.id)
+        {
+            return res.status(400).json({ "error": 1, "mensaje": "No podés reseñarte a vos mismo" });
+        }
+
+        //Solo puede reseñar quien se contacto con el profesional (tiene la reseña habilitada)
+        const [habilitada] = await db.query(
+            'SELECT 1 FROM reseña_habilitada WHERE id_reseñador = ? AND id_reseñado = ?',
+            [usuario.id, id_perfil]
+        );
+        if (habilitada.length === 0)
+        {
+            return res.status(403).json({ "error": 1, "mensaje": "Primero tenés que contactar al profesional para poder reseñarlo" });
+        }
+
+        //Una reseña por persona y profesional (evita llenar el perfil de puntuaciones repetidas)
+        const [previa] = await db.query(
+            'SELECT 1 FROM reseñas WHERE id_reseñador = ? AND id_reseñado = ?',
+            [usuario.id, id_perfil]
+        );
+        if (previa.length > 0)
+        {
+            return res.status(409).json({ "error": 1, "mensaje": "Ya dejaste una reseña para este profesional" });
+        }
+
+        const fechaFormateada = new Date().toISOString().split('T')[0]; // AAAA-MM-DD
+        await db.query(
+            'INSERT reseñas (id_reseñador, id_reseñado, fecha, puntuacion, descripcion) VALUES (?,?,?,?,?)',
+            [usuario.id, id_perfil, fechaFormateada, puntuacion, descripcion]
+        );
+
+        res.json({ "error": 0 });
+    } catch (error)
+    {
+        console.error(error);
+        res.status(500).json({ "error": 1, "mensaje": "Error al cargar los datos" });
+    }
 };
 
 function CrearToken()

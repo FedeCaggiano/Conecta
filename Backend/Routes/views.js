@@ -345,7 +345,8 @@ router.get('/usuariosAdmin', (req, res) => {
     { 
         if (adminLogeado)
         {  
-            connection.query('SELECT * FROM usuarios', (error, results) => {
+            //Sin password ni token: el panel de admin no necesita verlos
+            connection.query('SELECT id, email, nombre, apellido, contacto, destacado, especialista, direccion, path, path_portada FROM usuarios', (error, results) => {
                 if (error) {
                     console.error('Error al obtener los nombres de las tablas:', error);
                     res.status(500).send('Error al obtener los nombres de las tablas');

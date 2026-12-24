@@ -1,5 +1,28 @@
 
-const URL_BASE = "http://localhost:3000/"; 
+/*Direccion base de las llamadas al servidor. Antes estaba escrita a mano como "http://localhost:3000/",
+lo que rompia la pagina al abrirla por otra direccion (127.0.0.1, la IP de la red, un dominio).
+Con "/" siempre se usa el mismo servidor que entrego la pagina.*/
+const URL_BASE = "/";
+
+/*Cuando el servidor responde con error HTTP (401 sin sesion, 400 datos invalidos, 429 demasiados intentos...),
+jQuery no ejecuta "success". Este avisador general muestra el mensaje que mando el servidor.*/
+$(document).ajaxError(function (evento, xhr)
+{
+    var mensaje = xhr.responseJSON && xhr.responseJSON.mensaje;
+    alert(mensaje || "Ocurrió un error. Intentá de nuevo en unos instantes.");
+    window.Enviando = 0;
+});
+
+/*Convierte un texto en HTML seguro: "<" ">" "&" y comillas pasan a ser texto comun.
+Se usa SIEMPRE que un dato que viene de la base (nombre, descripcion...) se arma dentro de HTML, para que
+nadie pueda guardar codigo como su descripcion y ejecutarlo en el navegador de otros (ataque XSS).*/
+function esc(valor)
+{
+    return String(valor ?? "").replace(/[&<>"']/g, function (c)
+    {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+}
 
 
 function RegistrarUsuario(especificaciones)
@@ -436,6 +459,10 @@ function AñadirReseña(perfil_id, descripcion, puntuacion)
 
 function AgregoEspecialistasElegidos(ids, pag)
 {
+    //Dejo solo numeros, comas y parentesis: este texto se vuelca despues dentro de un atributo onclick
+    ids = String(ids).replace(/[^0-9,()]/g, "");
+    pag = parseInt(pag, 10) || 0;
+
     $.ajax(         //Ajax para traer los productos de mi base de datos y ponerlos en la pagina
     {    
         "url": URL_BASE + "especialistaselegidos",
@@ -470,7 +497,7 @@ function AgregoEspecialistasElegidos(ids, pag)
                     elemento +=
                     `
                     <div class="imagen-container">
-                        <img class="img-fluid" src="${c.path}"
+                        <img class="img-fluid" src="${esc(c.path)}">
                     </div>
                     `
                 } else {
@@ -488,7 +515,7 @@ function AgregoEspecialistasElegidos(ids, pag)
                     </div>
                     </div>
                     <div class="col-md-9">
-                      <div class="info-persona" data-id="${c.id}">
+                      <div class="info-persona" data-id="${esc(c.id)}">
                 `
                 c.especializaciones.forEach(function(e){ 
 
@@ -496,7 +523,7 @@ function AgregoEspecialistasElegidos(ids, pag)
                     `
                     <div class="especialidades">
                         <h3>
-                        ${e.nombre}
+                        ${esc(e.nombre)}
                         </h3>
                     </div>
                     `
@@ -504,8 +531,8 @@ function AgregoEspecialistasElegidos(ids, pag)
 
                 elemento +=
                 `
-                    <a class="nombre" href="/perfil/${c.id}">
-                        ${c.nombre} ${c.apellido}
+                    <a class="nombre" href="/perfil/${esc(c.id)}">
+                        ${esc(c.nombre)} ${esc(c.apellido)}
                 `
                 if (c.destacado != 0) { 
 
@@ -519,11 +546,11 @@ function AgregoEspecialistasElegidos(ids, pag)
                 `
                     </a>
                     <div class="descripcion">
-                        <p>${c.descripcion}</p>
+                        <p>${esc(c.descripcion)}</p>
                     </div>
                     <div class="ubicacion">
                         <i class="fa-solid fa-location-dot"></i>
-                        <p>${c.direccion}</p>
+                        <p>${esc(c.direccion)}</p>
                     </div>
                 `
 
@@ -531,10 +558,10 @@ function AgregoEspecialistasElegidos(ids, pag)
 
                     elemento +=
                     `
-                    <div class="whatsapp btn-perfil-inf wsLoged" onclick="preHabilitoReseña(this)" data-numero-ws="${c.contacto}">
+                    <div class="whatsapp btn-perfil-inf wsLoged" onclick="preHabilitoReseña(this)" data-numero-ws="${esc(c.contacto)}">
                         <a class="numeroColor">
                         <i class="fab fa-whatsapp"></i>
-                        ${c.contacto}
+                        ${esc(c.contacto)}
                         </a>
                     </div>
                     `
@@ -542,7 +569,7 @@ function AgregoEspecialistasElegidos(ids, pag)
                 
                     elemento +=
                     `
-                    <a class="ver-perfil" href="/perfil/${c.id}">Ir al Perfil<i class="fa-solid fa-arrow-right"></i></a>
+                    <a class="ver-perfil" href="/perfil/${esc(c.id)}">Ir al Perfil<i class="fa-solid fa-arrow-right"></i></a>
                     `
                 }
 

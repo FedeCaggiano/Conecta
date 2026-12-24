@@ -14,12 +14,47 @@ const multerStorage = multer.diskStorage(
     },
     filename: (req, file, cb) =>
     {
-        cb(null, `${Date.now()}.${file.originalname}`);
+        //Dejo solo caracteres seguros en el nombre original para evitar nombres raros o maliciosos
+        const nombreSeguro = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+        cb(null, `${Date.now()}.${nombreSeguro}`);
     },
 });
 
+//Limites para las subidas: solo imagenes y de hasta 2 MB
+const TAMANIO_MAXIMO_MB = 2;
+const TIPOS_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
 //variable que encapsula el modulo multer
-const upload = multer({ storage: multerStorage });
+const upload = multer({
+    storage: multerStorage,
+    limits: { fileSize: TAMANIO_MAXIMO_MB * 1024 * 1024 },
+    fileFilter: (req, file, cb) =>
+    {
+        if (TIPOS_PERMITIDOS.includes(file.mimetype))
+        {
+            cb(null, true);
+        } else
+        {
+            cb(new Error('TIPO_NO_PERMITIDO'));
+        }
+    },
+});
+
+/*Envuelvo upload.single para responder en JSON (como el resto de la app) cuando el archivo no es valido,
+en vez de dejar que Express devuelva una pagina de error*/
+const subirImagen = (campo) => (req, res, next) =>
+{
+    upload.single(campo)(req, res, function (err)
+    {
+        if (!err) return next();
+
+        let mensaje = 'No se pudo subir el archivo';
+        if (err.code === 'LIMIT_FILE_SIZE') mensaje = `La imagen supera el tamaño máximo de ${TAMANIO_MAXIMO_MB} MB`;
+        if (err.message === 'TIPO_NO_PERMITIDO') mensaje = 'Solo se permiten imágenes (JPG, PNG, WEBP o GIF)';
+
+        res.status(400).json({ "error": 1, "mensaje": mensaje });
+    });
+};
 
 const router = Router();
 
@@ -36,8 +71,8 @@ router.post('/agregoresenia', AgregoReseña);
 router.post('/especialistaselegidos', getEspecialistasElegidos);
 
 //Subida de archivo
-router.post('/insertoimagenperfil', upload.single("usuarioFoto"), InsertoImagenPerfil);
-router.post('/insertoimagenportada', upload.single("usuarioFoto"), InsertoImagenPortada);
-router.post('/agregoproyecto', upload.single("imagen"), AgregoProyecto);
+router.post('/insertoimagenperfil', subirImagen("usuarioFoto"), InsertoImagenPerfil);
+router.post('/insertoimagenportada', subirImagen("usuarioFoto"), InsertoImagenPortada);
+router.post('/agregoproyecto', subirImagen("imagen"), AgregoProyecto);
 
 export default router;

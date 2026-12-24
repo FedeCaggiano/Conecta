@@ -20,9 +20,17 @@ app.use(express.urlencoded());
 app.use(express.json());
 app.use(cors());
 
+/*El secreto de la sesion viene de una variable de entorno (SESSION_SECRET), no del codigo.
+En desarrollo local, si no esta definida, uso un valor de prueba. En produccion es obligatoria.*/
+const SESSION_SECRET = process.env.SESSION_SECRET || (process.env.NODE_ENV === 'production' ? null : 'secreto-solo-para-desarrollo');
+if (!SESSION_SECRET)
+{
+    throw new Error('Falta definir la variable de entorno SESSION_SECRET');
+}
+
 //Configuro el session
 app.use(session({
-    secret: 'keyboard cat',
+    secret: SESSION_SECRET,
     cookie: { maxAge: 9000000000 },
     resave: false,
     saveUninitialized: true,

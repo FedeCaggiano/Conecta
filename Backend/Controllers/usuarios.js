@@ -1,12 +1,12 @@
-import { validateRequestWithBody } from 'twilio/lib/webhooks/webhooks.js';
 import {connection} from '../Database/connection.js';
-import md5 from 'md5';
+import { hashearPassword, verificarPassword, generarToken } from '../Utils/seguridad.js';
 import moment from 'moment';
 
-export const getUsuarios = async (req, res) => 
+export const getUsuarios = async (req, res) =>
 {
+    //Esta ruta es publica: no se devuelven la contraseña ni el token de los usuarios
     connection.query(
-        'SELECT * FROM usuarios',
+        'SELECT id, email, nombre, apellido, contacto, descripcion, destacado, especialista, direccion, path, path_portada FROM usuarios',
         function (err, results) {
             if (err) 
             {
@@ -123,52 +123,76 @@ export const UsuarioLogeandose = async (req, res) =>
         return false;
     };
 
-    //Transformo la contraseña a MD5
-    password = md5(password);    
-
-    //Realizo la consulta a la base de datos para obtener un usuario que coincida con los valores indicados
+    //Busco el usuario solo por email: la contraseña se compara aparte con el hash guardado
     connection.query(
-        'SELECT * FROM usuarios WHERE email = ? AND password = ?',
-        [email , password],
+        'SELECT * FROM usuarios WHERE email = ?',
+        [email],
 
-        function (err, results) 
+        async function (err, results)
         {
-            if (err) 
+            if (err)
             {
                 console.error(err);
                 res.status(500).json({ error: 'Error al obtener los datos' });
-            } else 
+                return;
+            }
+
+            const mensajeIncorrecto = {
+                "error": 1,
+                "mensaje": "La contraseña o el email son incorrectos"
+            };
+
+            //Si no encuentra ningun usuario con ese email
+            if(results[0] === undefined)
             {
-                //Si no encuentra ningun usuario con email y contraseña indicados
-                if(results[0] === undefined)
+                res.json(mensajeIncorrecto);
+                return;
+            }
+
+            var usuario = results[0];
+
+            try
+            {
+                const verificacion = await verificarPassword(password, usuario.password);
+
+                //Si la contraseña no coincide
+                if(!verificacion.valida)
                 {
-                    res.json({
-                        "error": 1,
-                        "mensaje": "La contraseña o el email son incorrectos"
-                    })
-                } else  //Si encuentra un usuario que coincida con el email y contraseña indicados
-                { 
-                    var usuario = results[0];
-                    //Creo un token para este usuario
-                    var getToken = CrearToken();
-                    //Tras la resolucion de la promesa de la funcion CrearToken(), continuo la ejecucion por medio del "then" dentro de una funcion
-                    getToken.then(function(token)
-                    {
-                        //Agrego este nuevo token a la columna de su usuario correspondiente
-                        connection.query('UPDATE usuarios SET token = ? WHERE id = ?' , 
-                        [token , usuario.id])
-
-                        //Guardo los datos clave para validar en session de express
-                        req.session.idUsuario = usuario.id;
-                        req.session.token = token;
-
-                        res.json({
-                            "error": 0,
-                            "usuario": results[0],
-                            "token": token,
-                        });
-                    });
+                    res.json(mensajeIncorrecto);
+                    return;
                 }
+
+                //Si la contraseña era un MD5 viejo, la reemplazo por un hash seguro ahora que tengo la contraseña en texto
+                if(verificacion.necesitaActualizar)
+                {
+                    const hashNuevo = await hashearPassword(password);
+                    connection.query('UPDATE usuarios SET password = ? WHERE id = ?',
+                    [hashNuevo, usuario.id]);
+                }
+
+                //Creo un token para este usuario
+                var token = await CrearToken();
+
+                //Agrego este nuevo token a la columna de su usuario correspondiente
+                connection.query('UPDATE usuarios SET token = ? WHERE id = ?' ,
+                [token , usuario.id])
+
+                //Guardo los datos clave para validar en session de express
+                req.session.idUsuario = usuario.id;
+                req.session.token = token;
+
+                //No devuelvo el hash de la contraseña al navegador
+                delete usuario.password;
+
+                res.json({
+                    "error": 0,
+                    "usuario": usuario,
+                    "token": token,
+                });
+            } catch (error)
+            {
+                console.error(error);
+                res.status(500).json({ error: 'Error al iniciar sesion' });
             }
         }
     );
@@ -375,7 +399,7 @@ export const RegistroUsuario = async (req, res) =>
     const EmailValidado = ComprueboEmailExistente(email);
     
     //Continuo la ejecucion cuando la funcion que verifica email repetido termine con then
-    EmailValidado.then(function(r)
+    EmailValidado.then(async function(r)
     {
         //Si esta registrado previamente
         if(r == 1)
@@ -386,8 +410,8 @@ export const RegistroUsuario = async (req, res) =>
             });
         } else //No estaba registrado
         {
-            //Transformo su contraseña a MD5
-            password = md5(password);
+            //Transformo su contraseña en un hash seguro (con salt) antes de guardarla
+            password = await hashearPassword(password);
 
             //Creo la consulta para agregar el nuevo usuario con los datos clave
             connection.query(
@@ -403,8 +427,8 @@ export const RegistroUsuario = async (req, res) =>
                     } else 
                     {
                         connection.query(
-                        'SELECT * FROM usuarios WHERE email = ? and password = ?',
-                        [email, password],
+                        'SELECT * FROM usuarios WHERE email = ?',
+                        [email],
                         function(err, usuario_registrado)
                         {
                             //Guardo los datos clave para validar en session de express
@@ -878,8 +902,8 @@ export const AgregoReseña = async (req, res) =>
 
 function CrearToken()
 {
-    var numero = Math.floor(Math.random() * 200000);
-    var token = md5(numero);
+    //Token aleatorio criptograficamente seguro (antes era md5 de un numero entre 0 y 200000, facil de adivinar)
+    var token = generarToken();
 
     //Creo y retorno una promesa para esperar la ejecucion de la consulta a la base de datos. Una vez terminado puedo obter el resultado por el resolve (se devuelve el valor indicado) o por reject (si es rechazada)
     return new Promise(function(resolve)
@@ -895,7 +919,7 @@ function CrearToken()
             } else
             {
                 //Una vez finalizado y encontrando un token repetido, resuelvo la promesa llamando nuevamente la funcion
-                resolve(CrearToken);
+                resolve(CrearToken());
             }
         })
     });

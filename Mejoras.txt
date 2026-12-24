@@ -1,0 +1,6 @@
+listado de posibles mejoras para la presentacion final
+    mejora de seguridad en la contraseña // cambiar MD5 por bcrypt (o argon2).
+    agregado de bot con inteligencia artificial que ayude al usuario en su busqueda
+    seguridad contra fuerza bruta 
+
+    

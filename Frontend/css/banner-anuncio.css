@@ -90,3 +90,33 @@
         width: 300px;
     }
 }
+
+@media (max-width: 768px) {
+    .anuncio-destacar {
+        overflow: hidden;
+    }
+
+    .info-anuncio-destacar {
+        padding: 22px 20px 26px;
+    }
+
+    .info-anuncio-destacar h3 {
+        font-size: 24px;
+        line-height: 1.25;
+        margin-top: 0;
+    }
+
+    .info-anuncio-destacar hr {
+        width: 60%;
+    }
+
+    .info-anuncio-destacar a {
+        display: block;
+        width: 100%;
+        text-align: center;
+    }
+
+    .imagen-anuncio-destacar img {
+        max-height: 200px;
+    }
+}

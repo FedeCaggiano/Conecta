@@ -19,45 +19,32 @@ export const viewEspecializacionesNueva = () =>
 {
     return new Promise (function(resolve)
     {
-
-        var sql = "SELECT * FROM categorias";
         connection.query(
-            sql,
-            function (err, results) {
-               //Creo array para almacenar las categorias coincidentes
-               var categorias = new Array();
-               //Creo un array para almacenar las Promises que rellenaran una variable de "categorias"
-               var misPromesas = new Array();
+            "SELECT * FROM categorias ORDER BY id ASC",
+            function (err, categorias) {
+                if (err || !categorias)
+                {
+                    console.error(err);
+                    resolve([]);
+                    return;
+                }
 
-               //Recorro el array categorias 
-               results.forEach(function(categoria){
-                    
-                   //Le agrego los valores obtenidos del query
-                   categorias[categoria.id] = categoria;
-                   //Creo una variable que obtenga todos los resultados de especializacion que coincidan con cada usuario
-                   var especializaciones = getEspecializacionesByCategorias(categoria.id);
-                   //Añado cada resultado de promesa a misPromesas
-                   misPromesas.push(especializaciones);
-                   
-               });
-
-               //Luego que terminen todas las promesas de misPromesas recorro categorias para añadirle la nueva variable
-               Promise.all(misPromesas)
-                   .then((especializaciones) => {
-                       especializaciones.forEach(function(especializacion){
-                        categorias[especializacion[0].id_categoria].especializaciones = especializacion;
-                       });
-                       //Resuelvo categorias que ahora contiene los datos del especializacion y su categoria con id
-                       resolve(categorias);
-                   })
-                   //Si ocurre algun error
-                   .catch((error) => {
-                       console.error(error);
-                   });
+                //Una promesa por categoria para traer sus especializaciones
+                Promise.all(categorias.map((categoria) => getEspecializacionesByCategorias(categoria.id)))
+                    .then((listas) => {
+                        categorias.forEach((categoria, i) => {
+                            categoria.especializaciones = listas[i] || [];
+                        });
+                        //Las categorias sin especializaciones no se muestran (antes una categoria vacia hacia que la pagina no terminara de cargar)
+                        resolve(categorias.filter((c) => c.especializaciones.length > 0));
+                    })
+                    .catch((error) => {
+                        console.error(error);
+                        resolve([]);
+                    });
             }
         );
     });
-    
 }
 
 export const viewEspecializacionUsuario = () =>
@@ -107,7 +94,8 @@ function getEspecializacionesByCategorias(id_categoria) {
         connection.query(sql,
             [id_categoria],
             function (err, especializaciones) {
-                resolve(especializaciones);
+                if (err) console.error(err);
+                resolve(especializaciones || []);
             }
         );
     });

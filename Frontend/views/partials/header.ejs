@@ -5,14 +5,19 @@
 <div class="contenedor">
   <header>
     <h3><a href="/">ConectaOficios.com</a></h3>
-    <div class="menu">
-      <a href="/">Inicio</a>
-      <a href="/oficios/0">Oficios</a>
-      <a href="/destacar">Destacarse</a>
-    </div>
-    <div class="menu">
-      <a class="headerAcceder" href="/iniciarSesion">Acceder</a>
-      <a class="registrarse" href="/registro">Registrarse<i class="fa-solid fa-arrow-right"></i></a>
+    <button class="menu-toggle" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-principal">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="menu-wrap" id="menu-principal">
+      <div class="menu">
+        <a href="/">Inicio</a>
+        <a href="/oficios/0">Oficios</a>
+        <a href="/destacar">Destacarse</a>
+      </div>
+      <div class="menu">
+        <a class="headerAcceder" href="/iniciarSesion">Acceder</a>
+        <a class="registrarse" href="/registro">Registrarse<i class="fa-solid fa-arrow-right"></i></a>
+      </div>
     </div>
   </header>
 
@@ -35,3 +40,16 @@
 </div>
 
 <script src="/Frontend/js/script.js"></script>
+<script>
+  // Menú hamburguesa (solo se ve en celulares)
+  (function () {
+    var boton = document.querySelector('.menu-toggle');
+    var menu = document.getElementById('menu-principal');
+    if (!boton || !menu) return;
+    boton.addEventListener('click', function () {
+      var abierto = menu.classList.toggle('abierto');
+      boton.classList.toggle('abierto', abierto);
+      boton.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+    });
+  })();
+</script>

@@ -29,10 +29,11 @@ export const viewUsuariosEspecialistas = (pagina) =>
     return new Promise (function(resolve)
     {
         connection.query(
-            'SELECT * FROM usuarios WHERE especialista = 1 ORDER BY destacado DESC LIMIT 10 OFFSET ?',
+            'SELECT id, nombre, apellido, contacto, descripcion, destacado, especialista, direccion, path FROM usuarios WHERE especialista = 1 ORDER BY destacado DESC, id ASC LIMIT 10 OFFSET ?',
             [offset],
             function (err, results) {
-                resolve(results);
+                if (err) console.error(err);
+                resolve(results || []);
             }
         );
     });
@@ -641,55 +642,34 @@ export const EditoPerfil = async (req, res) =>
     );
 };
 
-export const viewsTodosLosUsuarios = (pagina, categoria) =>
+export const viewsTodosLosUsuarios = async (pagina, categoria) =>
 {
-    var offset = pagina * 10;
-    //Promesa para asegurarme de tener los datos antes de enviarlos
-    return new Promise (function(resolve)
+    try
     {
-        //Query para obtener todos los usuarios especialistas ordenados por promocion
-        var sql = "SELECT U.* ";
-        sql += "FROM usuarios U ";
-        sql += "WHERE U.especialista = 1 ";
-        if (categoria != "") sql += "AND EXISTS(SELECT EU.* FROM especializacion_usuario EU WHERE EU.id_especializacion = '"+categoria+"' AND EU.id_usuario = U.id) ";
-        sql += "ORDER BY U.destacado DESC ";
-        //sql += "LIMIT 10 OFFSET ?";
-        connection.query(
-            sql,
-            [offset],
-            function (err, resultados) {
-                //Creo array para almacenar los usuarios coincidentes
-                var usuarios = new Array();
-                //Creo un array para almacenar las Promises que rellenaran una variable de "usuarios"
-                var misPromesas = new Array();
+        /*Antes, "categoria" (viene de la URL: /oficios/0?categoria=...) se pegaba dentro del SQL entre comillas:
+        eso permitia una INYECCION SQL con solo editar la direccion. Ahora se valida que sea un numero y va como parametro (?).*/
+        const idCategoria = entero(categoria, { min: 1 });
 
-                //Recorro el array usuarios 
-                resultados.forEach(function(usuario){
-                    //Le agrego los valores obtenidos del query
-                    usuarios[usuario.id] = usuario;
-                    //Creo una variable que obtenga todos los resultados de especializacion que coincidan con cada usuario
-                    var especializaciones = getEspecializacionesUsuario(usuario.id);
-                    //Añado cada resultado de promesa a misPromesas
-                    misPromesas.push(especializaciones);
-                    
-                });
+        let sql = "SELECT U.id, U.nombre, U.apellido, U.descripcion, U.destacado, U.direccion, U.path FROM usuarios U WHERE U.especialista = 1 ";
+        const params = [];
+        if (idCategoria !== null)
+        {
+            sql += "AND EXISTS(SELECT 1 FROM especializacion_usuario EU WHERE EU.id_especializacion = ? AND EU.id_usuario = U.id) ";
+            params.push(idCategoria);
+        }
+        sql += "ORDER BY U.destacado DESC, U.id ASC";
 
-                //Luego que terminen todas las promesas de misPromesas recorro usuarios para añadirle la nueva variable
-                Promise.all(misPromesas)
-                    .then((especializaciones) => {
-                        especializaciones.forEach(function(especializacion){
-                            usuarios[especializacion[0].id_usuario].especializaciones = especializacion;
-                        });
-                        //Resuelvo usuarios que ahora contiene los datos del usuario y su especializacion
-                        resolve(usuarios);
-                    })
-                    //Si ocurre algun error
-                    .catch((error) => {
-                        console.error(error);
-                    });
-            }
-        );
-    });
+        const [usuarios] = await connection.promise().query(sql, params);
+
+        //Le agrego a cada usuario sus especializaciones (si no tiene ninguna, queda una lista vacia: antes esto tiraba un error y la pagina nunca terminaba de cargar)
+        const listas = await Promise.all(usuarios.map((u) => getEspecializacionesUsuario(u.id)));
+        usuarios.forEach((u, i) => { u.especializaciones = listas[i] || []; });
+        return usuarios;
+    } catch (error)
+    {
+        console.error(error);
+        return [];
+    }
 }
 
 export const getEspecialistasElegidos = async (req, res) =>

@@ -789,3 +789,80 @@ font-size: 16px;
     }
 
 }
+
+/* ===== Celulares ===== */
+@media (max-width: 768px) {
+
+    .container {
+        padding: 12px 16px;
+    }
+
+    .portada img {
+        height: 140px;
+    }
+
+    .perfil img {
+        width: 104px;
+        height: 104px;
+        top: 88px;
+        left: 16px;
+        border-width: 4px;
+    }
+
+    /* especialidades al lado del avatar */
+    .perfil .categorias {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        gap: 2px 4px;
+        padding: 10px 12px 0 132px;
+        min-height: 60px;
+    }
+
+    .categorias .text {
+        padding: 4px 6px;
+        font-size: 13px;
+    }
+
+    .perfil-inferior {
+        padding: 22px 18px 6px;
+    }
+
+    .perfil-inferior h1 {
+        font-size: 26px;
+    }
+
+    .perfil-inferior p {
+        max-width: none;
+        font-size: 15px;
+        line-height: 24px;
+        max-height: none;
+    }
+
+    .perfil-inferior .btn-perfil-inf {
+        padding: 10px 16px;
+        margin-right: 8px;
+        margin-bottom: 20px;
+    }
+
+    .perfil-inferior .btn-perfil-inf a {
+        word-break: break-all;
+    }
+
+    .contenedor-flecha {
+        padding-inline: 20px;
+        height: 72px;
+    }
+
+    .contenedor-flecha h5 {
+        font-size: 20px;
+        font-weight: 700;
+    }
+
+    .contenedor-info {
+        padding-inline: 20px;
+    }
+
+    .location iframe {
+        width: 100%;
+    }
+}

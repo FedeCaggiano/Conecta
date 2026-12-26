@@ -22,7 +22,12 @@
   <div class="container" class="perfil" data-perfil-id="<%= user_id %>">
     <div class="row">
       <div class="col-md-3">
-        <div class="categorias">
+        <!-- Botón para desplegar el filtro (solo se ve en celulares) -->
+        <button type="button" class="filtro-toggle" id="filtro-toggle" aria-expanded="false" aria-controls="panel-categorias">
+          <span><i class="fa-solid fa-sliders"></i> Filtrar por oficio</span>
+          <span class="filtro-cantidad" id="filtro-cantidad" hidden></span>
+        </button>
+        <div class="categorias" id="panel-categorias">
 
           <% especializacion.forEach(function(c, index){ %>
           <div>
@@ -79,8 +84,17 @@
         alert("Inicia sesion para ver esta informacion.");
       });
 
+      // Filtro plegable en celulares
+      $("#filtro-toggle").on("click", function() {
+        var abierto = $("#panel-categorias").toggleClass("abierto").hasClass("abierto");
+        $(this).toggleClass("abierto", abierto).attr("aria-expanded", abierto);
+      });
+
       // Obtengo todas las casillas de verificación
       $(".checkbox-especializacion").on("change", function() {
+
+        var cantidad = $('.checkbox-especializacion:checked').length;
+        $("#filtro-cantidad").text(cantidad).prop("hidden", cantidad === 0);
 
         var checkedElements = new Array();
         $('.checkbox-especializacion:checked').each(function(i, e) {

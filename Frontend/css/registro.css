@@ -183,3 +183,56 @@ body {
         margin-block-end: 25px;
     }
 }
+
+/* ===== Celulares ===== */
+@media (max-width: 575px) {
+
+    .container .registro .titulo {
+        font-size: 34px;
+        margin-block-end: 20px;
+    }
+
+    .registro {
+        padding-bottom: 130px;
+    }
+
+    .contenedorCheckbox {
+        justify-content: flex-start;
+        align-items: flex-start;
+        padding-bottom: 14px;
+    }
+
+    .contenedorCheckbox .checkbox {
+        flex-shrink: 0;
+        width: 22px;
+        height: 22px;
+        margin-top: 1px;
+    }
+
+    .labelRegistro {
+        line-height: 24px;
+    }
+
+    /* "He leído y acepto los Términos y Condiciones" en un mismo párrafo */
+    .contenedorCheckbox>div {
+        padding-left: 10px;
+        line-height: 24px;
+    }
+
+    .contenedorCheckbox>div .labelRegistro {
+        display: inline;
+        padding-left: 0;
+    }
+
+    .terminos-condiciones {
+        cursor: pointer;
+        display: inline;
+    }
+
+    form input.form-control,
+    form select.form-control,
+    form button {
+        min-height: 48px;
+        font-size: 16px;
+    }
+}

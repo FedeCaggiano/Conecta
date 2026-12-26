@@ -24,12 +24,18 @@ footer .iconos i{
     color: #E74040;
 }
 
-@media (max-width: 768px){
-    footer{
+@media (max-width: 768px) {
+    footer {
         flex-direction: column;
+        justify-content: center;
+        gap: 10px;
+        height: auto;
+        padding: 22px 16px;
     }
 
-    footer h6{
+    footer h6 {
         text-align: center;
+        font-size: 13px;
+        line-height: 20px;
     }
 }

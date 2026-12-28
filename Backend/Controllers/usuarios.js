@@ -2,6 +2,9 @@ import {connection} from '../Database/connection.js';
 import { hashearPassword, verificarPassword, generarToken } from '../Utils/seguridad.js';
 import { entero, listaEnteros, texto, emailValido, passwordValida, PASSWORD_MINIMO } from '../Utils/validar.js';
 import moment from 'moment';
+import fs from 'fs';
+import path from 'path';
+import { enTransaccion } from '../Utils/transaccion.js';
 
 export const getUsuarios = async (req, res) =>
 {
@@ -29,7 +32,12 @@ export const viewUsuariosEspecialistas = (pagina) =>
     return new Promise (function(resolve)
     {
         connection.query(
-            'SELECT id, nombre, apellido, contacto, descripcion, destacado, especialista, direccion, path FROM usuarios WHERE especialista = 1 ORDER BY destacado DESC, id ASC LIMIT 10 OFFSET ?',
+            `SELECT U.id, U.nombre, U.apellido, U.contacto, U.descripcion, U.destacado, U.especialista, U.direccion, U.path,
+                    ROUND(R.promedio, 1) AS promedio, COALESCE(R.cantidad, 0) AS cantidad_resenias
+             FROM usuarios U
+             LEFT JOIN (SELECT id_reseñado, AVG(puntuacion) AS promedio, COUNT(*) AS cantidad FROM reseñas GROUP BY id_reseñado) R
+                    ON R.id_reseñado = U.id
+             WHERE U.especialista = 1 ORDER BY U.destacado DESC, U.id ASC LIMIT 10 OFFSET ?`,
             [offset],
             function (err, results) {
                 if (err) console.error(err);
@@ -204,24 +212,20 @@ export const getUsuario = (id) =>
 {
     return new Promise (function(resolve)
     {
+        //Columnas explicitas: antes era "SELECT *" y la contraseña y el token viajaban hasta la vista del perfil
         connection.query(
-            'SELECT * FROM usuarios WHERE id = ?',
+            'SELECT id, email, nombre, apellido, contacto, descripcion, destacado, especialista, direccion, path, path_portada FROM usuarios WHERE id = ?',
             [id],
             function (err, results) 
             {
                 if (err) 
                 {
+                    //Antes aca se usaba "res", que no existe en esta funcion, y el servidor se caia
                     console.error(err);
-                    res.status(500).json({ error: 'Error al obtener los datos' });
+                    resolve(false);
                 } else 
                 {
-                    if(results[0] === undefined)
-                    {
-                        resolve(false);
-                    } else  
-                    {
-                        resolve(results[0]);
-                    }
+                    resolve(results[0] === undefined ? false : results[0]);
                 }
             }
         );
@@ -416,6 +420,12 @@ export const AsignoEspecializacion = async (req, res) =>
             return res.status(401).json({ "error": 1, "mensaje": "Debes iniciar sesión para hacer esto" });
         }
 
+        //Solo los profesionales tienen especializaciones (un cliente pasa a profesional desde "Mi panel")
+        if (Number(usuario.especialista) !== 1)
+        {
+            return res.status(403).json({ "error": 1, "mensaje": "Tu cuenta no ofrece servicios" });
+        }
+
         //El navegador manda ids separados por coma ("1,4,7"): me quedo solo con numeros
         const ids = listaEnteros(req.body.id_especializacion);
         if (ids.length === 0)
@@ -541,6 +551,17 @@ export const InsertoImagenPortada = async (req, res) =>
 
 export const AgregoProyecto = async (req, res) => 
 {
+    //Los trabajos son de los profesionales. El usuario sale de la sesion validada (antes se usaba el id de la sesion sin comprobar nada).
+    const usuario = await UsuarioLogeado(req.session.idUsuario || 0, req.session.token || 0);
+    const rechazar = (codigo, mensaje) =>
+    {
+        //Si la foto ya se habia guardado en el disco y el pedido se rechaza, la borro para no dejar archivos huerfanos
+        if (req.file && req.file.path) fs.promises.unlink(req.file.path).catch(() => {});
+        return res.status(codigo).json({ "error": 1, "mensaje": mensaje });
+    };
+    if (!usuario) return rechazar(401, "Debes iniciar sesión para hacer esto");
+    if (Number(usuario.especialista) !== 1) return rechazar(403, "Solo los profesionales pueden cargar trabajos");
+
     var filename = '/Frontend/uploads/';
 
     if (!req.file || !req.file.filename) {
@@ -550,12 +571,13 @@ export const AgregoProyecto = async (req, res) =>
         filename += req.file.filename;
     }
     
-    const id_usuario = (req.session.idUsuario || 0);
+    const id_usuario = usuario.id;
     
-    const {titulo, descripcion} = req.body;
+    const titulo = texto(req.body.titulo, { min: 1, max: 150 });
+    const descripcion = texto(req.body.descripcion ?? '', { max: 1000 });
+    if (titulo === null) return rechazar(400, "El título está vacío o es demasiado largo");
+    if (descripcion === null) return rechazar(400, "La descripción es demasiado larga (máximo 1000 caracteres)");
 
-    //Obtengo el nombre de la imagen por multer
-   
     //Inserto la ruta donde esta guardada la imagen en la base de datos
     connection.query(
         'INSERT proyectos (id_usuario, titulo, descripcion, path) VALUES (?,?,?,?)',
@@ -588,7 +610,9 @@ export const EditoPerfil = async (req, res) =>
 
     //Obtengo y valido los datos ingresados por el usuario
     let {nombre, apellido, contacto, direccion, descripcion} = req.body;
-    const especialista = String(req.body.especialista) === '1' ? 1 : 0;
+    //El rol (cliente o profesional) NO se cambia desde aca: tiene sus propios pasos en "Mi panel" (convertirseprofesional / dejarprofesional).
+    //Antes se aceptaba un "especialista" enviado por el navegador y alguien podia quedar como profesional sin especializaciones.
+    const especialista = Number(logeado.especialista) === 1 ? 1 : 0;
 
     nombre = texto(nombre, { min: 1, max: 100 });
     apellido = texto(apellido, { min: 1, max: 255 });
@@ -603,27 +627,14 @@ export const EditoPerfil = async (req, res) =>
     if (contacto === null) return error("El contacto es demasiado largo");
     if (direccion === null) return error("La direccion es demasiado larga");
     if (descripcion === null) return error("La descripcion es demasiado larga (maximo 2000 caracteres)");
-    //Si el espacio de contacto o direccion estaba vacio habiendo marcado que quiere ser especialista
+    //Un profesional necesita contacto y direccion para que lo puedan encontrar
     if (contacto === "" && especialista === 1) return error("El contacto esta vacio");
     if (direccion === "" && especialista === 1) return error("La direccion esta vacio");
 
-    //Si deja de ser especialista, se borran sus especializaciones
-    if (especialista === 0)
-    {
-        connection.query(
-            'DELETE FROM especializacion_usuario WHERE id_usuario = ?',
-            [id_usuario],
-            function(err)
-            {
-                if (err) console.error(err);
-            }
-        )
-    }
-
     //Creo la consulta para cambiar los datos del usuario
     connection.query(
-        'UPDATE usuarios SET nombre = ?, apellido = ?, contacto = ?, direccion = ?, descripcion = ?, especialista = ? WHERE id = ?',
-        [nombre, apellido, contacto, direccion, descripcion, especialista, id_usuario],
+        'UPDATE usuarios SET nombre = ?, apellido = ?, contacto = ?, direccion = ?, descripcion = ? WHERE id = ?',
+        [nombre, apellido, contacto, direccion, descripcion, id_usuario],
 
         function (err, results) 
         {
@@ -684,9 +695,31 @@ export const getEspecialistasElegidos = async (req, res) =>
         const pagina = entero(req.body.pag, { min: 0, max: 100000 }) ?? 0;
 
         //Pido solo las columnas necesarias. Antes era "SELECT U.*" y se enviaba al navegador la contraseña y el token de cada usuario.
-        let sql = `SELECT U.id, U.nombre, U.apellido, U.contacto, U.descripcion, U.destacado, U.direccion, U.path
-                   FROM usuarios U WHERE U.especialista = 1`;
+        //Filtros nuevos: zona (texto dentro de la direccion) y puntuacion minima (1 a 5)
+        const zona = texto(req.body.zona, { max: 60 }) || '';
+        const minPuntuacion = entero(req.body.min_puntuacion, { min: 1, max: 5 }) ?? 0;
+
+        //Promedio y cantidad de reseñas de cada profesional, calculados en la misma consulta
+        let sql = `SELECT U.id, U.nombre, U.apellido, U.contacto, U.descripcion, U.destacado, U.direccion, U.path,
+                          ROUND(R.promedio, 1) AS promedio, COALESCE(R.cantidad, 0) AS cantidad_resenias
+                   FROM usuarios U
+                   LEFT JOIN (SELECT id_reseñado, AVG(puntuacion) AS promedio, COUNT(*) AS cantidad FROM reseñas GROUP BY id_reseñado) R
+                          ON R.id_reseñado = U.id
+                   WHERE U.especialista = 1`;
         const params = [];
+
+        if (zona !== '')
+        {
+            //Escapo % y _ para que el texto del usuario se busque literal y no como comodines de LIKE
+            sql += ' AND U.direccion LIKE ?';
+            params.push('%' + zona.replace(/[\\%_]/g, '\\$&') + '%');
+        }
+
+        if (minPuntuacion > 0)
+        {
+            sql += ' AND COALESCE(R.promedio, 0) >= ?';
+            params.push(minPuntuacion);
+        }
 
         if (ids.length > 0)
         {
@@ -726,6 +759,9 @@ export const getEspecialistasElegidos = async (req, res) =>
                 ...u,
                 //El telefono solo se envia a quien inicio sesion (antes viajaba a todos y solo se ocultaba en pantalla)
                 contacto: logeado ? u.contacto : null,
+                //MySQL devuelve el promedio como texto: lo paso a numero (null si todavia no tiene reseñas)
+                promedio: u.promedio === null || u.promedio === undefined ? null : Number(u.promedio),
+                cantidad_resenias: Number(u.cantidad_resenias) || 0,
                 especializaciones: porUsuario.get(u.id) || [],
             })),
             "error": 0,
@@ -903,4 +939,166 @@ function getEspecializacionesUsuario(id_usuario) {
             }
         );
     });
+}
+
+
+/* ============================================================
+   MI PANEL: cambiar de rol y eliminar la cuenta
+   ============================================================ */
+
+//Un cliente pasa a ofrecer sus servicios SIN crear otro usuario
+export const ConvertirseEnProfesional = async (req, res) =>
+{
+    try
+    {
+        const usuario = await UsuarioLogeado(req.session.idUsuario || 0, req.session.token || 0);
+        if (!usuario) return res.status(401).json({ "error": 1, "mensaje": "Debes iniciar sesión para hacer esto" });
+        if (Number(usuario.especialista) === 1) return res.status(400).json({ "error": 1, "mensaje": "Tu cuenta ya ofrece servicios" });
+
+        const contacto = texto(req.body.contacto, { min: 1, max: 100 });
+        const direccion = texto(req.body.direccion, { min: 3, max: 255 });
+        const descripcion = texto(req.body.descripcion, { min: 10, max: 2000 });
+        const ids = listaEnteros(req.body.especializaciones, { max: 20 });
+
+        const falla = (mensaje) => res.status(400).json({ "error": 1, "mensaje": mensaje });
+
+        //El telefono se usa para abrir WhatsApp: tiene que tener entre 8 y 15 numeros
+        const digitos = (contacto || '').replace(/\D/g, '');
+        if (contacto === null || digitos.length < 8 || digitos.length > 15) return falla("Ingresá un teléfono válido (entre 8 y 15 números, con la característica)");
+        if (direccion === null) return falla("Ingresá tu dirección o zona de trabajo");
+        if (descripcion === null) return falla("Contá brevemente tu trabajo (entre 10 y 2000 caracteres)");
+        if (ids.length === 0) return falla("Elegí al menos una especialización");
+
+        const db = connection.promise();
+        //Solo se aceptan especializaciones que existen de verdad
+        const [validas] = await db.query('SELECT id FROM especializaciones WHERE id IN (?)', [ids]);
+        if (validas.length !== ids.length) return falla("Alguna de las especializaciones elegidas no existe");
+
+        //Todo o nada: si falla la carga de especializaciones, el usuario no queda como profesional "a medias"
+        await enTransaccion(connection, async (cx) =>
+        {
+            await cx.query(
+                'UPDATE usuarios SET contacto = ?, direccion = ?, descripcion = ?, especialista = 1 WHERE id = ?',
+                [contacto, direccion, descripcion, usuario.id]
+            );
+            await cx.query('DELETE FROM especializacion_usuario WHERE id_usuario = ?', [usuario.id]);
+            await cx.query(
+                'INSERT INTO especializacion_usuario (id_usuario, id_especializacion) VALUES ?',
+                [ids.map((id) => [usuario.id, id])]
+            );
+        });
+
+        res.json({ "error": 0 });
+    } catch (error)
+    {
+        console.error(error);
+        res.status(500).json({ "error": 1, "mensaje": "No se pudo completar el cambio. Intentá de nuevo." });
+    }
+}
+
+//El profesional deja de aparecer en las busquedas. Sus reseñas y trabajos se conservan por si vuelve.
+export const DejarDeSerProfesional = async (req, res) =>
+{
+    try
+    {
+        const usuario = await UsuarioLogeado(req.session.idUsuario || 0, req.session.token || 0);
+        if (!usuario) return res.status(401).json({ "error": 1, "mensaje": "Debes iniciar sesión para hacer esto" });
+        if (Number(usuario.especialista) !== 1) return res.status(400).json({ "error": 1, "mensaje": "Tu cuenta no ofrece servicios" });
+
+        await enTransaccion(connection, async (cx) =>
+        {
+            await cx.query('UPDATE usuarios SET especialista = 0 WHERE id = ?', [usuario.id]);
+            await cx.query('DELETE FROM especializacion_usuario WHERE id_usuario = ?', [usuario.id]);
+        });
+
+        res.json({ "error": 0 });
+    } catch (error)
+    {
+        console.error(error);
+        res.status(500).json({ "error": 1, "mensaje": "No se pudo completar el cambio. Intentá de nuevo." });
+    }
+}
+
+//Borra un archivo subido (foto) solo si esta dentro de uploads, no es una imagen por defecto y nadie mas la usa
+async function borrarArchivoSubido(db, ruta)
+{
+    try
+    {
+        const prefijo = '/Frontend/uploads/';
+        if (typeof ruta !== 'string' || !ruta.startsWith(prefijo)) return;
+        const nombre = path.basename(ruta);
+        if (nombre.endsWith('-sin-foto.png')) return;
+
+        const [enUso] = await db.query(
+            'SELECT 1 FROM usuarios WHERE path = ? OR path_portada = ? UNION SELECT 1 FROM proyectos WHERE path = ? LIMIT 1',
+            [ruta, ruta, ruta]
+        );
+        if (enUso.length > 0) return;
+
+        const carpeta = path.resolve('Frontend/uploads');
+        const archivo = path.resolve(carpeta, nombre);
+        if (path.dirname(archivo) !== carpeta) return;       //nunca salir de la carpeta uploads
+        await fs.promises.unlink(archivo);
+    } catch (error)
+    {
+        //Si no se pudo borrar la foto no pasa nada: la cuenta ya se elimino
+        if (error.code !== 'ENOENT') console.error('[eliminar cuenta] no se pudo borrar un archivo:', error.message);
+    }
+}
+
+export const EliminarCuenta = async (req, res) =>
+{
+    try
+    {
+        const usuario = await UsuarioLogeado(req.session.idUsuario || 0, req.session.token || 0);
+        if (!usuario) return res.status(401).json({ "error": 1, "mensaje": "Debes iniciar sesión para hacer esto" });
+
+        const password = req.body.password;
+        if (typeof password !== 'string' || password === '' || password.length > 128)
+        {
+            return res.status(400).json({ "error": 1, "mensaje": "Ingresá tu contraseña para confirmar" });
+        }
+
+        const db = connection.promise();
+        const [filas] = await db.query('SELECT password, es_admin, path, path_portada FROM usuarios WHERE id = ?', [usuario.id]);
+        const fila = filas[0];
+        if (!fila) return res.status(404).json({ "error": 1, "mensaje": "No encontramos tu cuenta" });
+
+        //Una cuenta administradora no se elimina desde aca (evita dejar el sitio sin administrador por un descuido)
+        if (Number(fila.es_admin) === 1)
+        {
+            return res.status(403).json({ "error": 1, "mensaje": "Una cuenta de administrador no se puede eliminar desde acá" });
+        }
+
+        //Pedir la contraseña evita que alguien con la sesion abierta (compu prestada) borre la cuenta
+        const { valida } = await verificarPassword(password, fila.password);
+        if (!valida) return res.status(403).json({ "error": 1, "mensaje": "La contraseña no es correcta" });
+
+        const [proyectos] = await db.query('SELECT path FROM proyectos WHERE id_usuario = ?', [usuario.id]);
+
+        await enTransaccion(connection, async (cx) =>
+        {
+            await cx.query('DELETE FROM especializacion_usuario WHERE id_usuario = ?', [usuario.id]);
+            await cx.query('DELETE FROM proyectos WHERE id_usuario = ?', [usuario.id]);
+            await cx.query('DELETE FROM `reseñas` WHERE `id_reseñador` = ? OR `id_reseñado` = ?', [usuario.id, usuario.id]);
+            await cx.query('DELETE FROM `reseña_habilitada` WHERE `id_reseñador` = ? OR `id_reseñado` = ?', [usuario.id, usuario.id]);
+            await cx.query('DELETE FROM usuarios WHERE id = ?', [usuario.id]);
+        });
+
+        //Con la cuenta ya eliminada, se borran sus fotos (si nadie mas las usa)
+        for (const ruta of [fila.path, fila.path_portada, ...proyectos.map((p) => p.path)])
+        {
+            await borrarArchivoSubido(db, ruta);
+        }
+
+        req.session.destroy(() =>
+        {
+            res.clearCookie('connect.sid');
+            res.json({ "error": 0 });
+        });
+    } catch (error)
+    {
+        console.error(error);
+        res.status(500).json({ "error": 1, "mensaje": "No se pudo eliminar la cuenta. Intentá de nuevo." });
+    }
 }

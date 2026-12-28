@@ -3,6 +3,9 @@ document.addEventListener("DOMContentLoaded", function () {
     const mostrarCamposCheckbox = document.getElementById("mostrarCampos");
     const camposAdicionalesDiv = document.getElementById("camposAdicionales");
 
+    //En las paginas que no tienen este checkbox no hay nada que hacer (antes daba error en la consola)
+    if (!mostrarCamposCheckbox || !camposAdicionalesDiv) return;
+
     mostrarCamposCheckbox.addEventListener("change", function () {
         if (mostrarCamposCheckbox.checked) {
             camposAdicionalesDiv.style.display = "block";

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 
 <head>
 
@@ -10,6 +10,7 @@
 </head>
 
 <body>
+<% var esPro = Number(user.especialista) === 1; var esDueno = user.id === id; %>
 
   <% if (adminLogeado) { %>
     <%- include ('../partials/headerParaAdmin') %>
@@ -43,15 +44,16 @@
 
         <div class="col-md-12">
 
-          <div class="perfil" data-perfil-id="<%= user.id %>">
+          <div class="perfil<%= esPro ? '' : ' perfil-cliente' %>" data-perfil-id="<%= user.id %>">
             <!-- Muestro la foto de perfil sin validar nada, cualquiera que entre la ve -->
             <img class="img-fluid" src="<%= user.path %>" alt="perfil del usuario">
 
-            <!-- Muestro todas las especializaciones del usuario con un for -->
+            <!-- Muestro todas las especializaciones del usuario con un for (solo los profesionales tienen) -->
+            <% if (esPro) { %>
             <div class="categorias text-end">
               <% perfilEsp.forEach(function(e){ %>
               <div class="esp-perfil" data-especializaciones-perfil="<%= e.id_especializacion %>">
-                <a href="oficios" target="_blank" class="text">
+                <a href="/oficios/0?especializacion=<%= Number(e.id_especializacion) %>" class="text" title="Ver más profesionales de este oficio">
                   <%= e.especializacion %>
                 </a>
               </div>
@@ -64,6 +66,7 @@
               </button>
               <% } %>
             </div>
+            <% } %>
           </div>
         </div>
 
@@ -75,6 +78,7 @@
               <%= user.nombre %>
               <%= user.apellido %>
             </h1>
+            <% if (!esPro) { %><span class="etiqueta-cliente">Cliente</span><% } %>
             <% if (user.id===id) { %>
             <button class="btn btn-editar ml-3 editar-portada" id="btn-editar">
               <a class="btn ">
@@ -83,6 +87,18 @@
             </button>
             <% } %>
           </div>
+          <% if (user.especialista != 0) { %>
+          <% var totalR = reseñas.length; var promR = totalR ? reseñas.reduce(function(a, r){ return a + Number(r.puntuacion || 0); }, 0) / totalR : 0; %>
+          <% if (totalR > 0) { %>
+          <div class="valoracion perfil-valoracion" title="<%= promR.toFixed(1).replace('.', ',') %> de 5">
+            <span class="estrellas-valor" style="--p:<%= promR.toFixed(1) %>" aria-hidden="true">★★★★★</span>
+            <strong><%= promR.toFixed(1).replace('.', ',') %></strong>
+            <span class="valoracion-cantidad">(<%= totalR %> <%= totalR === 1 ? 'reseña' : 'reseñas' %>)</span>
+          </div>
+          <% } else { %>
+          <div class="valoracion sin-resenias perfil-valoracion">Sin reseñas todavía</div>
+          <% } %>
+          <% } %>
           <!-- Muestro la descripcion del perfil sin validar nada -->
           <p>
             <%= user.descripcion %>
@@ -91,12 +107,14 @@
           <% if (usuarioLogeado) { %>
           <div class="d-flex">
             <!-- Muestro el contacto y mail del perfil sin validar nada -->
-            <div class="whatsapp btn-perfil-inf" id="wsLoged" data-numero-ws="<%=user.contacto%>">
+            <% if (esPro) { %>
+            <div class="whatsapp btn-perfil-inf" id="wsLoged" data-numero-ws="<%=user.contacto%>" role="button" tabindex="0">
               <a>
                 <i class="fab fa-whatsapp"></i>
                 <%= user.contacto %>
               </a>
             </div>
+            <% } %>
             <div class="email btn-perfil-inf" id="emailLoged" data-email="<%=user.email%>">
               <a href="mailto:<%= user.email %>" >
                 <i class="far fa-envelope"></i>
@@ -106,16 +124,21 @@
           </div>
         </div>
         <% } else { %>
-        <div class="d-flex">
-          <!-- Muestro los botones sin que el usuario este logeado -->
-          <div class="whatsapp btn-perfil-inf">
-            <a class="unloged"></a>
+        <div class="d-flex flex-wrap">
+          <!-- Visitante sin sesion: los botones llevan a iniciar sesion / registrarse y despues vuelven a este perfil -->
+          <% var irALogin = '/iniciarSesion?motivo=contactar&volver=' + encodeURIComponent('/perfil/' + Number(user.id)); %>
+          <% if (esPro) { %>
+          <a class="whatsapp btn-perfil-inf contacto-bloqueado" href="<%= irALogin %>">
             <i class="fab fa-whatsapp"></i>
-          </div>
-          <div class="email btn-perfil-inf">
-            <a class="unloged"></a>
+            Contactar por WhatsApp
+          </a>
+          <% } %>
+          <a class="email btn-perfil-inf contacto-bloqueado" href="<%= irALogin %>">
             <i class="far fa-envelope"></i>
-          </div>
+            Contactar por email
+          </a>
+          <p class="aviso-contacto-perfil">Para contactar con este profesional necesitás una cuenta.
+            <a href="<%= irALogin %>">Iniciá sesión</a> o <a href="/registro?motivo=contactar&volver=<%= encodeURIComponent('/perfil/' + Number(user.id)) %>">registrate gratis</a>.</p>
         </div>
       </div>
       <% } %>
@@ -124,6 +147,17 @@
   </div>
   </div>
 
+  <% if (!esPro && esDueno) { %>
+  <div class="container">
+    <div class="contenido cta-profesional">
+      <h5>¿Querés ofrecer tus servicios?</h5>
+      <p>Pasá de cliente a profesional sin crear otro usuario: aparecés en las búsquedas y recibís pedidos de presupuesto.</p>
+      <a class="btn-cta" href="/panel#profesional">Ofrecer mis servicios</a>
+    </div>
+  </div>
+  <% } %>
+
+  <% if (esPro) { %>
   <div class="container">
     <div class="resenias contenido">
       <div class="contenedor-flecha">
@@ -246,6 +280,8 @@
       </div>
     </div>
   </div>
+
+  <% } %>
 
   <!-- <div class="container">
     <div class="contenido">
@@ -446,7 +482,8 @@
           </div>
         </div>
       </div>
-      <div class="contenedorCheckbox" data-trabaja="<%=user.especialista%>">
+      <!-- El cambio de rol (cliente/profesional) se hace ahora desde "Mi panel"; este checkbox queda oculto -->
+      <div class="contenedorCheckbox" data-trabaja="<%=user.especialista%>" hidden>
         <% if(user.especialista){ %>
         <input class="checkbox" type="checkbox" id="mostrarCampos" checked>
         <% } else { %>
@@ -505,15 +542,10 @@
 
     $("#wsLoged").on("click" , function(){
 
-      var numeros = ($("#wsLoged").data("numero-ws")).match(/\d+/g);
+      var perfil_id = $(".perfil").data("perfil-id");
 
-      var numerosUnidos = numeros.join(''); // Convierte el array de números en un solo string
-
-      var redirigir = "https://wa.me/" + numerosUnidos;
-
-      var perfil_id = $(".perfil").data("perfil-id")
-
-      HabilitoReseña(perfil_id, redirigir);
+      // urlWhatsapp arma el link y agrega el 549 si el numero es argentino sin codigo de pais
+      HabilitoReseña(perfil_id, urlWhatsapp($("#wsLoged").data("numero-ws")));
 
     })
 
@@ -634,10 +666,6 @@
   </script>
 
   <script>
-    $(".unloged").on("click", function() {
-      alert("Inicia sesion para ver esta informacion.");
-    });
-
     /* FORMULARIO PARA EDITAR NOMBRE Y DESCRIPCION*/
     document.getElementById('btn-editar').addEventListener('click', function() {
       // Obtén una referencia al elemento textarea

@@ -86,6 +86,10 @@
       <div class="row">
         <div class="col-md-5">
           <div class="registro">
+            <div class="aviso-contacto" id="aviso-contacto" role="status" hidden>
+              <strong>Para contactar con un profesional necesitás una cuenta.</strong><br>
+            Iniciá sesión o registrate (es gratis) y volvés directo al perfil.
+          </div>
             <p class="titulo">Crear Cuenta</p>
             <div>
               <div class="row">
@@ -140,7 +144,7 @@
               </div>
               <input class="form-control registrar" type="submit" value="Siguiente">
             </div>
-            <p>¿Ya tienes una cuenta?</p><a href="iniciarSesion">Iniciar sesión</a>
+            <p>¿Ya tienes una cuenta?</p><a href="/iniciarSesion">Iniciar sesión</a>
           </div>
         </div>
       </div>
@@ -159,6 +163,9 @@
         crossorigin="anonymous"></script>
       <!-- Script para disparar la funcion que crea el usuario-->
       <script type="text/javascript">
+        guardarDestino();          // si venimos de "Contactar", recuerda a donde volver
+        mostrarAvisoContacto();
+
         //Obtengo el valor de la checkbox en booleano
         var checkbox = document.getElementById("mostrarCampos");
         var especialista = 0;

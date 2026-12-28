@@ -52,4 +52,7 @@ app.use(session({
 app.use(UsuariosRoutes);
 app.use(viewsRoutes);
 
+//Cualquier direccion que no exista muestra la pagina 404 (antes aparecia el texto "Cannot GET ...")
+app.use((req, res) => res.status(404).render('../Frontend/views/pages/404'));
+
 export default app;

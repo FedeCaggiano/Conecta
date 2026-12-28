@@ -29,6 +29,20 @@
         </button>
         <div class="categorias" id="panel-categorias">
 
+          <!-- Filtros extra: zona y puntuación mínima (se combinan con los oficios tildados) -->
+          <div class="filtros-extra">
+            <label for="filtro-zona">Zona o dirección</label>
+            <input type="text" id="filtro-zona" maxlength="60" placeholder="Ej: Mitre, Centro..." autocomplete="off">
+            <label for="filtro-puntuacion">Puntuación mínima</label>
+            <select id="filtro-puntuacion">
+              <option value="0">Cualquiera</option>
+              <option value="3">★ 3 o más</option>
+              <option value="4">★ 4 o más</option>
+              <option value="5">★ 5</option>
+            </select>
+            <button type="button" id="filtro-limpiar" class="filtro-limpiar" hidden>Limpiar filtros</button>
+          </div>
+
           <% especializacion.forEach(function(c, index){ %>
           <div>
             <div class="padre" onclick="mostrarHijo(<%= index %>)"><%= c.categoria %><i class="fas fa-chevron-down abajo"></i></div>
@@ -76,7 +90,15 @@
 
       var pagina = $("#personas").data("pagina");
 
-      AgregoEspecialistasElegidos("()", pagina);
+      // Si se llega desde el perfil de un profesional (/oficios/0?especializacion=ID) se parte con ese filtro puesto
+      var rawEsp = new URLSearchParams(location.search).get("especializacion") || "";
+      var paramEsp = /^\d{1,9}$/.test(rawEsp) ? parseInt(rawEsp, 10) : 0;   // solo se acepta un numero entero positivo
+      var checkPreseleccionado = paramEsp > 0 ? $('.checkbox-especializacion[data-id="' + paramEsp + '"]') : $();
+      var hayPreseleccion = checkPreseleccionado.length === 1;
+
+      if (!hayPreseleccion) {
+        AgregoEspecialistasElegidos("()", pagina);
+      }
 
       var espElegidasArray = "()"
 
@@ -90,21 +112,50 @@
         $(this).toggleClass("abierto", abierto).attr("aria-expanded", abierto);
       });
 
-      // Obtengo todas las casillas de verificación
-      $(".checkbox-especializacion").on("change", function() {
-
-        var cantidad = $('.checkbox-especializacion:checked').length;
-        $("#filtro-cantidad").text(cantidad).prop("hidden", cantidad === 0);
-
-        var checkedElements = new Array();
+      // Junta todos los filtros (oficios tildados + zona + puntuación) y vuelve a pedir los profesionales
+      function aplicarFiltros() {
+        var checkedElements = [];
         $('.checkbox-especializacion:checked').each(function(i, e) {
-          checkedElements.push($(e).attr('data-id'))    //ACA OBTENGO LOS IDs DE ESPECIALIZACIONES
-          console.log(checkedElements) 
+          checkedElements.push($(e).attr('data-id'));    //ACA OBTENGO LOS IDs DE ESPECIALIZACIONES
         });
-        espElegidasArray = "(" + checkedElements.join(", ") + ")"; 
+        espElegidasArray = "(" + checkedElements.join(", ") + ")";
 
+        FILTROS.zona = $.trim($("#filtro-zona").val());
+        FILTROS.minPuntuacion = parseInt($("#filtro-puntuacion").val(), 10) || 0;
+
+        // Contador del botón plegable (celulares) y botón "Limpiar"
+        var cantidad = checkedElements.length + (FILTROS.zona ? 1 : 0) + (FILTROS.minPuntuacion ? 1 : 0);
+        $("#filtro-cantidad").text(cantidad).prop("hidden", cantidad === 0);
+        $("#filtro-limpiar").prop("hidden", cantidad === 0);
+
+        pagina = 0;   // al cambiar un filtro se vuelve a la primera página
         AgregoEspecialistasElegidos(espElegidasArray, pagina);
-        
+      }
+
+      $(".checkbox-especializacion").on("change", aplicarFiltros);
+      $("#filtro-puntuacion").on("change", aplicarFiltros);
+
+      // La zona se busca 400 ms después de dejar de escribir (evita una consulta por cada letra)
+      var temporizadorZona;
+      $("#filtro-zona").on("input", function() {
+        clearTimeout(temporizadorZona);
+        temporizadorZona = setTimeout(aplicarFiltros, 400);
+      });
+
+      // Filtro preseleccionado desde el perfil: se tilda, se despliega su categoría y se busca
+      if (hayPreseleccion) {
+        checkPreseleccionado.prop("checked", true);
+        checkPreseleccionado.closest(".hijos").css("display", "block");
+        $("#panel-categorias").addClass("abierto");           // en celulares el panel arranca desplegado
+        $("#filtro-toggle").addClass("abierto").attr("aria-expanded", "true");
+        aplicarFiltros();
+      }
+
+      $("#filtro-limpiar").on("click", function() {
+        $(".checkbox-especializacion").prop("checked", false);
+        $("#filtro-zona").val("");
+        $("#filtro-puntuacion").val("0");
+        aplicarFiltros();
       });
 
       $(".anterior").on("click", function(){

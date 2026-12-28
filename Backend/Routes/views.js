@@ -111,6 +111,13 @@ router.get('/perfil/:id', function (req, res) {
     var reseñasPerfil = viewReseñasPerfil(idPerfil);
 
     usuarioPerfil.then(function (usuario) {
+        //Los perfiles de clientes son privados: solo los ve su dueño (o un admin). Un perfil que no existe tambien da 404.
+        Promise.all([usuarioLogeado, admin]).then(function (quien) {
+            var soyDueno = quien[0] && usuario && quien[0].id === usuario.id;
+            if (!usuario || (Number(usuario.especialista) !== 1 && !soyDueno && !quien[1]))
+            {
+                return res.status(404).render('../Frontend/views/pages/404');
+            }
         especializacionPerfil.then(function (perfilEsp) {
             usuarioLogeado.then(function (logeado) {
                 proyectosPerfil.then(function (proyectos) {
@@ -121,7 +128,7 @@ router.get('/perfil/:id', function (req, res) {
                                 {                          
                                     res.render('../Frontend/views/pages/perfil', {
                                         "user": usuario,
-                                        "id": idUsuario,
+                                        "id": logeado ? logeado.id : 0,   //solo cuenta como "dueño" quien tiene la sesion validada
                                         "perfilEsp": perfilEsp,
                                         "adminLogeado": adminLogeado,
                                         "usuarioLogeado": logeado,
@@ -137,8 +144,37 @@ router.get('/perfil/:id', function (req, res) {
                 })
             })
         })
+        })
 
     })
+});
+
+router.get('/panel', async function (req, res) {
+
+    var idUsuario = (req.session.idUsuario || 0);
+    var tokenUsuario = (req.session.token || 0);
+
+    var logeado = await UsuarioLogeado(idUsuario, tokenUsuario);
+    if (!logeado) return res.redirect('/iniciarSesion');
+
+    var adminLogeado = await AdminLogeado(idUsuario, tokenUsuario);
+    var especializacion = (await viewEspecializaciones()) || [];
+    var perfilEsp = (await getEspecializacionPerfil(logeado.id)) || [];
+
+    //Solo se pasan los datos que la pagina necesita (nunca la contraseña ni el token)
+    var usuario = {
+        id: logeado.id, nombre: logeado.nombre, apellido: logeado.apellido, email: logeado.email,
+        contacto: logeado.contacto, direccion: logeado.direccion, descripcion: logeado.descripcion,
+        especialista: Number(logeado.especialista) === 1 ? 1 : 0, path: logeado.path,
+    };
+
+    res.render('../Frontend/views/pages/panel', {
+        "user": usuario,
+        "usuarioLogeado": usuario,
+        "adminLogeado": adminLogeado,
+        "especializacion": especializacion,
+        "perfilEsp": perfilEsp,
+    });
 });
 
 router.get('/admin', function (req, res) {

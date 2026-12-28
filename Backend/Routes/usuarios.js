@@ -1,5 +1,5 @@
 import {Router} from 'express';
-import {getUsuarios , UsuarioLogeandose, UsuarioValidado, RegistroUsuario, InsertoImagenPerfil, AsignoEspecializacion, InsertoImagenPortada, AgregoProyecto, CerrarSesion, EditoPerfil, EliminoEspecializacion, HabilitoReseña, AgregoReseña, getEspecialistasElegidos} from '../Controllers/usuarios.js'
+import {getUsuarios , UsuarioLogeandose, UsuarioValidado, RegistroUsuario, InsertoImagenPerfil, AsignoEspecializacion, InsertoImagenPortada, AgregoProyecto, CerrarSesion, EditoPerfil, EliminoEspecializacion, HabilitoReseña, AgregoReseña, getEspecialistasElegidos, ConvertirseEnProfesional, DejarDeSerProfesional, EliminarCuenta} from '../Controllers/usuarios.js'
 
 import multer from 'multer';
 import { limitarIntentos, requiereLogin } from '../Middlewares/seguridad.js';
@@ -72,6 +72,12 @@ router.post('/editoperfil', EditoPerfil);
 router.post('/habilitoresenia', HabilitoReseña);
 router.post('/agregoresenia', AgregoReseña);
 router.post('/especialistaselegidos', getEspecialistasElegidos);
+
+//Mi panel: cambiar de rol y eliminar la cuenta
+router.post('/convertirseprofesional', ConvertirseEnProfesional);
+router.post('/dejarprofesional', DejarDeSerProfesional);
+//Maximo 10 intentos cada 15 minutos (pide la contraseña, asi que se frena el "probar contraseñas")
+router.post('/eliminarcuenta', limitarIntentos({ max: 10, mensaje: 'Demasiados intentos. Probá de nuevo en unos minutos.' }), EliminarCuenta);
 
 //Subida de archivo
 router.post('/insertoimagenperfil', requiereLogin, subirImagen("usuarioFoto"), InsertoImagenPerfil);

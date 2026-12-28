@@ -374,3 +374,46 @@ header div .registrarse i {
         white-space: nowrap;
     }
 }
+
+
+/* ===== Valoración con estrellas (tarjetas de inicio y oficios, y perfil) ===== */
+.valoracion {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 4px 0 8px;
+    font-size: 14px;
+    color: var(--azul);
+}
+
+.valoracion strong {
+    font-weight: 700;
+}
+
+.valoracion-cantidad,
+.valoracion.sin-resenias {
+    color: var(--gris);
+    font-size: 13px;
+}
+
+.estrellas-valor {
+    --p: 0;
+    display: inline-block;
+    font-size: 18px;
+    line-height: 1;
+    letter-spacing: 2px;
+    /* La estrella se pinta de naranja hasta --p (0 a 5) y de gris el resto: permite medias estrellas */
+    background: linear-gradient(90deg, #FF9F1C calc(var(--p) / 5 * 100%), #D9D9D9 calc(var(--p) / 5 * 100%));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.perfil-valoracion {
+    margin: 0 0 14px;
+}
+
+.whatsapp[role="button"] {
+    cursor: pointer;
+}

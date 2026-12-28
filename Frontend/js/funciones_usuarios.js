@@ -161,8 +161,7 @@ function BuscarUsuario(especificaciones)
                     console.log("error");
                     alert(r.mensaje);
                 } else {
-                    location.href="/"
-                    
+                    location.href = destinoDespuesDeLogin();
                 }
            }
         })
@@ -218,7 +217,7 @@ function InsertarImagenes(datosPerfil, datosPortada)
                     success: function (data) 
                     {
                         alert("Foto agregada correctamente");
-                        location.href = "/";
+                        location.href = destinoDespuesDeLogin();
                     }
                 })
            }
@@ -402,15 +401,14 @@ function EliminoEspecializaciones(datos)
 }
 
 function preHabilitoReseña(e) {
-    var numeros = ($(e).data("numero-ws")).match(/\d+/g);
     var idPersona = $(e).parent().attr('data-id');
-  
-    var numerosUnidos = numeros.join(''); // Convierte el array de números en un solo string
-  
-    var redirigir = "https://wa.me/" + numerosUnidos;
-  
-    HabilitoReseña(idPersona, redirigir);	
-  }
+    HabilitoReseña(idPersona, urlWhatsapp($(e).data("numero-ws")));
+}
+
+//Boton de WhatsApp de la pagina de perfil: abre el chat y habilita la reseña, igual que en las tarjetas
+function contactarWhatsapp(idPerfil, e) {
+    HabilitoReseña(idPerfil, urlWhatsapp($(e).data("numero-ws")));
+}
 
 function HabilitoReseña(perfil_id, redirigir)
 {
@@ -457,6 +455,83 @@ function AñadirReseña(perfil_id, descripcion, puntuacion)
         })
 }
 
+/*
+Volver a donde estaba el usuario despues de iniciar sesion o registrarse.
+Ej: un visitante toca "Contactar por WhatsApp" en un perfil -> /iniciarSesion?motivo=contactar&volver=/perfil/20
+Se guarda en sessionStorage (dura mientras la pestaña este abierta) y se usa cuando termina el login/registro.
+Solo se aceptan rutas internas ("/algo"): un "//sitio-malo.com" o "https://..." se descarta (evita redirecciones abiertas).
+*/
+function esRutaInterna(ruta)
+{
+    return typeof ruta === "string" && /^\/(?![\/\\])/.test(ruta) && ruta.length < 300;
+}
+
+function guardarDestino()
+{
+    try
+    {
+        var params = new URLSearchParams(location.search);
+        var volver = params.get("volver");
+        if (esRutaInterna(volver))
+        {
+            sessionStorage.setItem("volverA", volver);
+            sessionStorage.setItem("motivoVolver", params.get("motivo") === "contactar" ? "contactar" : "");
+        }
+    } catch (e) {}
+}
+
+function destinoDespuesDeLogin()
+{
+    var destino = "/";
+    try
+    {
+        var guardado = sessionStorage.getItem("volverA");
+        if (esRutaInterna(guardado)) destino = guardado;
+        sessionStorage.removeItem("volverA");
+        sessionStorage.removeItem("motivoVolver");
+    } catch (e) {}
+    return destino;
+}
+
+//Muestra el aviso "Para contactar necesitas una cuenta" en las paginas de login y registro
+function mostrarAvisoContacto()
+{
+    try
+    {
+        var aviso = document.getElementById("aviso-contacto");
+        if (aviso && sessionStorage.getItem("motivoVolver") === "contactar") aviso.hidden = false;
+    } catch (e) {}
+}
+
+//Filtros extra de la busqueda (los completa oficios.ejs). Se envian junto con las especializaciones elegidas.
+var FILTROS = { zona: "", minPuntuacion: 0 };
+
+//Estrellas con promedio. El numero se fuerza a 0-5 antes de usarlo, asi no se puede colar texto en el HTML.
+//Usa caracteres de texto (no iconos) para no depender de Font Awesome y permitir medias estrellas.
+function htmlEstrellas(promedio, cantidad)
+{
+    cantidad = parseInt(cantidad, 10) || 0;
+    if (promedio === null || promedio === undefined || cantidad === 0)
+    {
+        return '<div class="valoracion sin-resenias">Sin reseñas todavía</div>';
+    }
+    var p = Math.max(0, Math.min(5, Number(promedio) || 0));
+    var texto = p.toFixed(1).replace(".", ",");
+    return '<div class="valoracion" title="' + texto + ' de 5">' +
+           '<span class="estrellas-valor" style="--p:' + p + '" aria-hidden="true">★★★★★</span> ' +
+           '<strong>' + texto + '</strong> ' +
+           '<span class="valoracion-cantidad">(' + cantidad + (cantidad === 1 ? ' reseña' : ' reseñas') + ')</span>' +
+           '</div>';
+}
+
+//Arma el link de WhatsApp. Si el numero es argentino sin codigo de pais (10 digitos), le agrega 549.
+function urlWhatsapp(numero)
+{
+    var d = String(numero || "").replace(/\D/g, "").replace(/^0+/, "");
+    if (d.length === 10) d = "549" + d;
+    return "https://wa.me/" + d;
+}
+
 function AgregoEspecialistasElegidos(ids, pag)
 {
     //Dejo solo numeros, comas y parentesis: este texto se vuelca despues dentro de un atributo onclick
@@ -472,10 +547,12 @@ function AgregoEspecialistasElegidos(ids, pag)
         {
             "ids_especializaciones": ids,
             "pag": pag,
+            "zona": FILTROS.zona,
+            "min_puntuacion": FILTROS.minPuntuacion,
         },
         "success": function(r)
         {
-            var contador; 
+            var contador = -1;     //-1 = no hubo ningun resultado (antes quedaba sin valor y se mostraba mal la paginacion)
 
             $("#personas").empty();             //vacío mi tabla antes de mostrar los productos cargados
             $("#tablero #fin").remove();     
@@ -545,6 +622,7 @@ function AgregoEspecialistasElegidos(ids, pag)
                 elemento +=
                 `
                     </a>
+                    ${htmlEstrellas(c.promedio, c.cantidad_resenias)}
                     <div class="descripcion">
                         <p>${esc(c.descripcion)}</p>
                     </div>
@@ -600,9 +678,10 @@ function AgregoEspecialistasElegidos(ids, pag)
                     `
                 } else
                 {
+                    var mensajeFin = (r.usuarios.length === 0) ? "No encontramos profesionales con esos filtros" : "NO HAY MAS USUARIOS";
                     var fin_usuarios =
                     `
-                        <h1 id="fin" data-fin="1">NO HAY MAS USUARIOS</h1>
+                        <h1 id="fin" data-fin="1">${mensajeFin}</h1>
                         <div class="botones">
                           <a class="anterior">Anterior</a>
                           <a class="siguiente" >Siguiente<i class="fa-solid fa-arrow-right"></i></a>

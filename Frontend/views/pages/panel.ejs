@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <%- include ('../partials/head') %>
+  <link rel="stylesheet" href="/Frontend/css/panel.css">
+  <title>Mi panel | ConectaOficios</title>
+</head>
+
+<body data-user-id="<%= Number(user.id) %>">
+
+  <% if (adminLogeado) { %>
+    <%- include ('../partials/headerParaAdmin') %>
+  <% } else { %>
+    <%- include ('../partials/headerParaUsuario') %>
+  <% } %>
+
+  <main class="panel">
+    <div class="panel-contenedor">
+
+      <h1 class="panel-titulo">Mi panel</h1>
+      <p class="panel-subtitulo">Hola, <%= user.nombre %>. Desde acá manejás tu cuenta.</p>
+
+      <!-- MIS DATOS -->
+      <section class="panel-tarjeta" id="datos">
+        <h2>Mis datos</h2>
+        <dl class="panel-datos">
+          <div><dt>Nombre</dt><dd><%= user.nombre %> <%= user.apellido %></dd></div>
+          <div><dt>Email</dt><dd><%= user.email %></dd></div>
+          <div><dt>Tipo de cuenta</dt>
+            <dd>
+              <% if (user.especialista) { %>
+              <span class="etiqueta etiqueta-pro">Profesional</span>
+              <% } else { %>
+              <span class="etiqueta">Cliente</span>
+              <% } %>
+            </dd>
+          </div>
+        </dl>
+        <a class="btn-panel btn-panel-secundario" href="/perfil/<%= user.id %>">Ver y editar mi perfil</a>
+      </section>
+
+      <% if (!user.especialista) { %>
+      <!-- CONVERTIRSE EN PROFESIONAL -->
+      <section class="panel-tarjeta" id="profesional">
+        <h2>Ofrecer mis servicios</h2>
+        <p class="panel-ayuda">Podés pasar de cliente a profesional sin crear otro usuario. Vas a aparecer en las búsquedas y vas a poder recibir pedidos de presupuesto.</p>
+
+        <form id="form-profesional" novalidate>
+          <label for="pro-contacto">Teléfono / WhatsApp</label>
+          <input type="tel" id="pro-contacto" name="contacto" maxlength="100" placeholder="Ej: 2346 123456" autocomplete="tel">
+
+          <label for="pro-direccion">Dirección o zona de trabajo</label>
+          <input type="text" id="pro-direccion" name="direccion" maxlength="255" placeholder="Ej: Av. Mitre 120, Chivilcoy" autocomplete="street-address">
+
+          <label for="pro-descripcion">Contá brevemente tu trabajo</label>
+          <textarea id="pro-descripcion" name="descripcion" rows="4" maxlength="2000" placeholder="Años de experiencia, tipo de trabajos, matrículas..."></textarea>
+
+          <fieldset>
+            <legend>Tus especializaciones <small>(elegí una o más)</small></legend>
+            <% var catActual = null; %>
+            <% especializacion.forEach(function(e) { %>
+              <% if (e.categoria !== catActual) { %>
+                <% if (catActual !== null) { %></div><% } %>
+                <% catActual = e.categoria; %>
+                <p class="panel-categoria"><%= e.categoria %></p>
+                <div class="panel-chips">
+              <% } %>
+              <label class="chip">
+                <input type="checkbox" name="especializaciones" value="<%= e.id %>">
+                <span><%= e.especializacion %></span>
+              </label>
+            <% }) %>
+            <% if (catActual !== null) { %></div><% } %>
+          </fieldset>
+
+          <p class="panel-mensaje" id="msg-profesional" role="alert" hidden></p>
+          <button type="submit" class="btn-panel btn-panel-principal">Empezar a ofrecer mis servicios</button>
+        </form>
+      </section>
+      <% } else { %>
+      <!-- DEJAR DE SER PROFESIONAL -->
+      <section class="panel-tarjeta" id="profesional">
+        <h2>Mis servicios</h2>
+        <p class="panel-ayuda">Estás ofreciendo tus servicios en: <strong>
+          <% if (perfilEsp.length) { %><%= perfilEsp.map(function(e){ return e.especializacion; }).join(', ') %><% } else { %>sin especializaciones<% } %></strong>.</p>
+        <p class="panel-ayuda">Si dejás de ofrecer servicios, tu perfil deja de aparecer en las búsquedas y no recibís pedidos nuevos. <strong>Tus reseñas y trabajos se conservan</strong> por si más adelante querés volver.</p>
+        <p class="panel-mensaje" id="msg-dejar" role="alert" hidden></p>
+        <button type="button" class="btn-panel btn-panel-secundario" id="btn-dejar">Dejar de ofrecer servicios</button>
+      </section>
+      <% } %>
+
+      <!-- ELIMINAR CUENTA -->
+      <section class="panel-tarjeta panel-peligro" id="eliminar">
+        <h2>Eliminar mi cuenta</h2>
+        <% if (adminLogeado) { %>
+        <p class="panel-ayuda">Las cuentas de administrador no se pueden eliminar desde acá.</p>
+        <% } else { %>
+        <p class="panel-ayuda">Se borran tu perfil, tus reseñas (las que hiciste y las que recibiste), tus trabajos y tus fotos. <strong>No se puede deshacer.</strong></p>
+        <form id="form-eliminar" novalidate>
+          <label for="eliminar-password">Para confirmar, escribí tu contraseña</label>
+          <input type="password" id="eliminar-password" name="password" autocomplete="current-password" maxlength="128">
+          <label class="chip-check">
+            <input type="checkbox" id="eliminar-confirmo">
+            <span>Entiendo que se elimina todo y que no puedo recuperarlo.</span>
+          </label>
+          <p class="panel-mensaje" id="msg-eliminar" role="alert" hidden></p>
+          <button type="submit" class="btn-panel btn-panel-peligro" id="btn-eliminar" disabled>Eliminar mi cuenta definitivamente</button>
+        </form>
+        <% } %>
+      </section>
+
+    </div>
+  </main>
+
+  <%- include ('../partials/footer') %>
+
+  <script src="/Frontend/js/script.js"></script>
+  <script src="/Frontend/js/funciones_usuarios.js"></script>
+  <script src="/Frontend/js/panel.js"></script>
+</body>
+
+</html>

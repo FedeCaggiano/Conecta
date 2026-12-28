@@ -581,3 +581,66 @@ input[type="checkbox"] {
         padding: 12px 16px;
     }
 }
+
+
+/* ===== Filtros extra: zona y puntuación ===== */
+.filtros-extra {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 4px 0 14px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #ECECEC;
+}
+
+.filtros-extra label {
+    font-size: 13px;
+    font-weight: var(--bold);
+    color: var(--azul);
+    margin-top: 6px;
+}
+
+.filtros-extra input,
+.filtros-extra select {
+    width: 100%;
+    height: 40px;
+    padding: 0 10px;
+    border: 1px solid #D9DCE3;
+    border-radius: 8px;
+    background: #fff;
+    font-family: var(--fuente);
+    font-size: 14px;
+    color: var(--azul);
+}
+
+.filtros-extra input:focus,
+.filtros-extra select:focus {
+    outline: 2px solid var(--naranja);
+    outline-offset: 1px;
+}
+
+.filtro-limpiar {
+    margin-top: 8px;
+    align-self: flex-start;
+    border: 0;
+    background: none;
+    padding: 4px 0;
+    color: var(--naranjaOscuro);
+    font-family: var(--fuente);
+    font-size: 13px;
+    font-weight: var(--bold);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.filtro-limpiar[hidden] {
+    display: none;
+}
+
+@media (max-width: 767.98px) {
+    .filtros-extra input,
+    .filtros-extra select {
+        height: 46px;
+        font-size: 16px;
+    }
+}

@@ -126,6 +126,15 @@
             <img class="img-fluid aspect-ratio-1-1" src="<%= c.path %>" alt="">
             <h3><%= e.especializacion %></h3>
             <a class="nombre" href="/perfil/<%=c.id%>"><%= c.nombre %> <%= c.apellido %></a>
+            <% if (Number(c.cantidad_resenias) > 0) { %>
+            <div class="valoracion" title="<%= Number(c.promedio).toFixed(1).replace('.', ',') %> de 5">
+              <span class="estrellas-valor" style="--p:<%= Number(c.promedio) %>" aria-hidden="true">★★★★★</span>
+              <strong><%= Number(c.promedio).toFixed(1).replace('.', ',') %></strong>
+              <span class="valoracion-cantidad">(<%= Number(c.cantidad_resenias) %> <%= Number(c.cantidad_resenias) === 1 ? 'reseña' : 'reseñas' %>)</span>
+            </div>
+            <% } else { %>
+            <div class="valoracion sin-resenias">Sin reseñas todavía</div>
+            <% } %>
             <div class="descripcion">
               <p> <%= c.descripcion %> </p>
             </div>
@@ -134,7 +143,7 @@
               <p> <%= c.direccion %></p>
             </div>
             <% if (usuarioLogeado) { %>
-              <div class="whatsapp btn-perfil-inf wsLoged" data-numero-ws="<%=c.contacto%>">
+              <div class="whatsapp btn-perfil-inf wsLoged" onclick="preHabilitoReseña(this)" data-numero-ws="<%=c.contacto%>">
                 <a>
                   <i class="fab fa-whatsapp"></i>
                   <%= c.contacto %>

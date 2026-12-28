@@ -866,3 +866,81 @@ font-size: 16px;
         width: 100%;
     }
 }
+
+
+/* ===== Perfil de cliente / llamado a ofrecer servicios ===== */
+.etiqueta-cliente {
+    margin-left: 12px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    background: var(--celeste, #EEF4F8);
+    color: var(--azul);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.cta-profesional {
+    padding: 24px;
+    text-align: center;
+}
+
+.cta-profesional h5 {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--azul);
+}
+
+.cta-profesional p {
+    color: var(--gris);
+    max-width: 520px;
+    margin: 8px auto 16px;
+}
+
+.cta-profesional .btn-cta {
+    display: inline-block;
+    padding: 12px 24px;
+    border-radius: 10px;
+    background: var(--naranjaOscuro);
+    color: #fff;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+/* Sin la lista de especializaciones (clientes) hay que dejar lugar para el avatar, que sobresale de la portada */
+.perfil-cliente {
+    min-height: 70px;
+}
+
+
+/* ===== Visitante sin sesión: botones de contacto que llevan a iniciar sesión ===== */
+.perfil-inferior a.contacto-bloqueado {
+    text-decoration: none;
+    color: var(--azul);
+    font-weight: 700;
+    cursor: pointer;
+    gap: 8px;
+}
+
+.perfil-inferior a.contacto-bloqueado:hover {
+    background: var(--celeste);
+}
+
+.perfil-inferior a.email.contacto-bloqueado {
+    border: 2px solid var(--azul);
+}
+
+.perfil-inferior a.contacto-bloqueado i {
+    font-size: 18px;
+}
+
+.aviso-contacto-perfil {
+    flex-basis: 100%;
+    margin: -10px 0 24px;
+    font-size: 14px;
+    color: var(--gris);
+}
+
+.aviso-contacto-perfil a {
+    color: var(--naranjaOscuro);
+    font-weight: 700;
+}

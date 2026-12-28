@@ -236,3 +236,26 @@ body {
         font-size: 16px;
     }
 }
+
+
+/* Aviso cuando el visitante viene de tocar "Contactar" en un perfil */
+.registro .aviso-contacto,
+.aviso-contacto {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    text-align: left;
+    margin: 0 0 20px;
+    padding: 14px 16px;
+    border-left: 4px solid var(--naranja);
+    border-radius: 8px;
+    background: #FFF1EF;
+    color: var(--azul);
+    font-size: 15px;
+    line-height: 22px;
+}
+
+.registro .aviso-contacto[hidden],
+.aviso-contacto[hidden] {
+    display: none;
+}
